@@ -4,3 +4,16 @@ Started: Thu Apr 09 2026
 
 ## Codebase Patterns
 - Repository is intentionally minimal; keep bootstrap stories small and self-contained.
+- Treat mock market data as a local-development escape hatch only; never use it to mask AkShare upstream failures for real stock lookups.
+
+## 2026-04-10 00:17:25 CST - US-002
+- Hardened the AkShare provider so valid symbols use real spot and history data, invalid symbols return clear errors, and upstream failures no longer silently fall back to mock snapshots.
+- Files changed: `app/services/data_provider.py`, `README.md`, `.env.example`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Pull real technical metrics from `stock_zh_a_hist` rather than deriving them from a single quote row.
+  - Gotchas encountered
+  - Local AkShare calls can fail with remote disconnects, so provider errors must stay explicit and user-facing.
+  - Useful context
+  - `stock_financial_analysis_indicator` is optional enrichment; the core lookup should still depend on reliable spot and history endpoints.
+---

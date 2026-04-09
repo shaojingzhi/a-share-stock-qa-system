@@ -28,8 +28,8 @@
         "Keep a documented and explicit development-only fallback path if mock data is enabled"
       ],
       "priority": 2,
-      "passes": false,
-      "notes": "Current provider works as a scaffold but still needs stricter real-data behavior and explicit fallback handling."
+      "passes": true,
+      "notes": "AkShare lookups now fail clearly on nonexistent symbols and upstream errors, while mock data remains an explicit development-only fallback when AkShare is unavailable."
     },
     {
       "id": "US-003",
