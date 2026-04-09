@@ -6,6 +6,7 @@ from app.services.data_provider import AkshareStockDataProvider
 from app.services.evaluation import EvaluationService
 from app.services.knowledge_base import KnowledgeBaseService
 from app.services.llm_client import LLMClient
+from app.services.recommendation_store import RecommendationStoreService
 
 
 SIGNAL_WEIGHTS = {"positive": 2, "neutral": 0, "negative": -2}
@@ -18,11 +19,13 @@ class StockQAService:
         data_provider: AkshareStockDataProvider,
         knowledge_base: KnowledgeBaseService,
         evaluation_service: EvaluationService,
+        recommendation_store: RecommendationStoreService,
     ) -> None:
         self.settings = settings
         self.data_provider = data_provider
         self.knowledge_base = knowledge_base
         self.evaluation_service = evaluation_service
+        self.recommendation_store = recommendation_store
         self.llm_client = LLMClient(settings.llm_api_key, settings.llm_base_url, settings.llm_model)
 
     async def answer(self, payload: AskRequest) -> AskResponse:
@@ -39,7 +42,7 @@ class StockQAService:
         signals = self._build_signals(snapshot, recommendation)
         answer = await self._build_answer(payload, snapshot.company_name, fundamental_summary, technical_summary, evidence, recommendation, signals)
         evaluation = self.evaluation_service.score(payload.question, answer, len(evidence), recommendation)
-        return AskResponse(
+        response = AskResponse(
             symbol=payload.symbol,
             company_name=snapshot.company_name,
             answer=answer,
@@ -48,6 +51,8 @@ class StockQAService:
             evidence=evidence,
             evaluation=evaluation,
         )
+        self.recommendation_store.persist(payload.question, response)
+        return response
 
     async def _build_answer(
         self,

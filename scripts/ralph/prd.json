@@ -94,8 +94,8 @@
         "Document how this storage can support later backtesting"
       ],
       "priority": 7,
-      "passes": false,
-      "notes": "This is the bridge to future recommendation-quality backtesting."
+      "passes": true,
+      "notes": "Each ask result is now appended to local JSONL storage with symbol, recommendation, confidence, and evaluation metrics, and the storage path is documented for later backtesting extensions."
     }
   ]
 }

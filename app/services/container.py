@@ -5,6 +5,7 @@ from app.services.data_provider import AkshareStockDataProvider
 from app.services.evaluation import EvaluationService
 from app.services.knowledge_base import KnowledgeBaseService
 from app.services.qa_service import StockQAService
+from app.services.recommendation_store import RecommendationStoreService
 
 
 @dataclass
@@ -20,5 +21,6 @@ def build_container() -> AppContainer:
     data_provider = AkshareStockDataProvider(allow_mock_data=settings.allow_mock_data)
     knowledge_base = KnowledgeBaseService(settings.vector_store_path)
     evaluation_service = EvaluationService()
-    qa_service = StockQAService(settings, data_provider, knowledge_base, evaluation_service)
+    recommendation_store = RecommendationStoreService(settings.recommendation_store_path)
+    qa_service = StockQAService(settings, data_provider, knowledge_base, evaluation_service, recommendation_store)
     return AppContainer(settings=settings, qa_service=qa_service)

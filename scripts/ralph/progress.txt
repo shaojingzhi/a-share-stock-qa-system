@@ -9,6 +9,7 @@ Started: Thu Apr 09 2026
 - Keep the API answer as a single string, but enforce fixed section headers so backend structure and frontend rendering can evolve without changing the response schema.
 - Drive recommendation actions and buy-sell hints from the same explicit signal assessment so user-facing guidance stays internally consistent.
 - Keep heuristic evaluation reusable by returning both stable top-level scores and a per-metric explanation breakdown that the UI can render directly.
+- Persist recommendation history as append-only JSON Lines so later backtesting can enrich records without introducing a database dependency too early.
 
 ## 2026-04-10 00:17:25 CST - US-002
 - Hardened the AkShare provider so valid symbols use real spot and history data, invalid symbols return clear errors, and upstream failures no longer silently fall back to mock snapshots.
@@ -68,4 +69,16 @@ Started: Thu Apr 09 2026
   - Live AkShare validation can fail independently of the evaluation path, so browser verification is more reliable when driven with a representative in-page payload.
   - Useful context
   - The existing frontend can absorb richer evaluation detail without breaking because it already treats the response as display data rather than a rigid view model.
+---
+
+## 2026-04-10 00:50:04 CST - US-007
+- Added append-only local recommendation tracking so each ask result now records the stock symbol, recommendation action, confidence, and evaluation metrics for later review or backtesting.
+- Files changed: `app/core/config.py`, `app/services/container.py`, `app/services/qa_service.py`, `app/services/recommendation_store.py`, `.env.example`, `README.md`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - JSON Lines is enough for the current single-writer workflow and keeps historical recommendation records easy to extend with realized-return labels later.
+  - Gotchas encountered
+  - Broader container smoke checks still depend on `chromadb` being installed locally, so focused validation should exercise the new persistence path directly.
+  - Useful context
+  - Keep the storage path configurable so local experiments can isolate recommendation histories without moving the vector store.
 ---

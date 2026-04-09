@@ -10,6 +10,7 @@
 - 可配置 LLM 问答链路
 - 推荐方向、买卖提示、风险说明
 - 回答质量与推荐质量的基础评估，并展示每项评分的解释说明
+- 每次问答结果都会落盘保存，便于后续回测推荐质量
 
 ## 快速开始
 
@@ -34,6 +35,7 @@ uvicorn app.main:app --reload
 - `LLM_MODEL`
 - `STOCK_DATA_PROVIDER`
 - `VECTOR_STORE_PATH`
+- `RECOMMENDATION_STORE_PATH`
 - `ALLOW_MOCK_DATA`
 
 ## 项目结构
@@ -47,6 +49,7 @@ uvicorn app.main:app --reload
 
 - 默认数据源实现为 `AkShare` 适配层
 - 证据片段会持久化到 `VECTOR_STORE_PATH` 指定的本地 Chroma 目录，并按股票代码检索返回来源、相关度与时间戳
+- 问答结果会以 JSON Lines 追加写入 `RECOMMENDATION_STORE_PATH`，记录股票代码、推荐动作、置信度和评估指标，后续可以据此补充收益标签与回测结果
 - `ALLOW_MOCK_DATA=true` 仅用于本地开发且仅在 `AkShare` 不可用时回退演示数据，不会掩盖真实行情接口失败
 - 如果未配置真实 LLM，会自动退化为规则式分析回答，便于本地开发
 - 当前评估模块为 MVP 启发式实现，会返回可直接渲染到 API 和 UI 的分项评分说明，后续可继续接入 `RAGAS` 与回测框架
