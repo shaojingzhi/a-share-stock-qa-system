@@ -8,6 +8,9 @@ from app.services.knowledge_base import KnowledgeBaseService
 from app.services.llm_client import LLMClient
 
 
+SIGNAL_WEIGHTS = {"positive": 2, "neutral": 0, "negative": -2}
+
+
 class StockQAService:
     def __init__(
         self,
@@ -33,7 +36,7 @@ class StockQAService:
             snapshot.timestamp,
         )
         recommendation = self._build_recommendation(snapshot)
-        signals = self._build_signals(snapshot)
+        signals = self._build_signals(snapshot, recommendation)
         answer = await self._build_answer(payload, snapshot.company_name, fundamental_summary, technical_summary, evidence, recommendation, signals)
         evaluation = self.evaluation_service.score(payload.question, answer, len(evidence), recommendation)
         return AskResponse(
@@ -85,48 +88,94 @@ class StockQAService:
         )
 
     def _build_recommendation(self, snapshot) -> Recommendation:
-        score = 0
-        score += 1 if snapshot.pe_ratio < 25 else -1
-        score += 1 if snapshot.roe > 10 else 0
-        score += 1 if snapshot.ma5 >= snapshot.ma20 else -1
-        score += 1 if snapshot.rsi < 70 else -1
+        valuation_signal = self._classify_valuation(snapshot.pe_ratio, snapshot.pb_ratio)
+        quality_signal = self._classify_quality(snapshot.roe, snapshot.revenue_growth)
+        trend_signal = self._classify_trend(snapshot.ma5, snapshot.ma20, snapshot.change_pct)
+        momentum_signal = self._classify_momentum(snapshot.rsi)
+        assessments = [valuation_signal, quality_signal, trend_signal, momentum_signal]
+        score = sum(SIGNAL_WEIGHTS[item[0]] for item in assessments)
+        positive_count = sum(1 for level, _ in assessments if level == "positive")
+        negative_count = sum(1 for level, _ in assessments if level == "negative")
 
-        if score >= 3:
+        if score >= 5 and positive_count >= 3:
             action = "buy"
-            confidence = 0.78
-            rationale = "估值与趋势共振，短中期信号相对积极。"
-        elif score == 2:
-            action = "watch"
-            confidence = 0.66
-            rationale = "基本面尚可，但仍需等待更强确认信号。"
-        elif score >= 0:
-            action = "hold"
-            confidence = 0.58
-            rationale = "指标分化，适合跟踪而非激进加仓。"
-        else:
+            confidence = 0.82
+        elif score <= -4 and negative_count >= 2:
             action = "sell"
-            confidence = 0.62
-            rationale = "趋势和估值信号偏弱，应优先控制回撤。"
+            confidence = 0.76
+        elif score >= 1:
+            action = "hold"
+            confidence = 0.68
+        else:
+            action = "watch"
+            confidence = 0.61
+
+        primary_reasons = [reason for level, reason in assessments if level != "neutral"]
+        if not primary_reasons:
+            primary_reasons = [reason for _, reason in assessments[:2]]
+        rationale = "；".join(primary_reasons[:3])
         return Recommendation(action=action, confidence=confidence, rationale=rationale)
 
-    def _build_signals(self, snapshot) -> BuySellSignal:
-        if snapshot.ma5 >= snapshot.ma20 and snapshot.rsi < 70:
+    def _build_signals(self, snapshot, recommendation: Recommendation) -> BuySellSignal:
+        if recommendation.action == "buy":
             return BuySellSignal(
                 bias="bullish",
-                entry_hint="关注回踩 5 日均线附近后的量价配合",
-                exit_hint="若跌破 20 日均线且放量走弱，可考虑止盈止损",
-                risk_note="短期波动、财报低于预期和市场风格切换",
+                entry_hint="优先等待回踩 5 日均线或放量突破后的二次确认再分批参与",
+                exit_hint="若跌破 20 日均线且 RSI 快速转弱，应及时收紧止损",
+                risk_note="追高后回撤、财报不及预期和板块风格切换会削弱买入逻辑",
             )
-        if snapshot.rsi >= 70:
+        if recommendation.action == "sell":
             return BuySellSignal(
                 bias="bearish",
-                entry_hint="避免追高，等待指标回落后再观察",
-                exit_hint="若高位放量滞涨，可考虑分批兑现",
-                risk_note="高位震荡后回撤风险上升",
+                entry_hint="避免抄底，至少等均线重新走平并出现止跌信号后再观察",
+                exit_hint="若反弹无量且受阻于 20 日均线，可继续兑现或降低仓位",
+                risk_note="弱趋势下贸然补仓容易放大回撤，优先保护本金",
+            )
+        if recommendation.action == "hold":
+            return BuySellSignal(
+                bias="neutral",
+                entry_hint="已有仓位可继续跟踪，等待基本面或趋势信号进一步确认后再决定是否加仓",
+                exit_hint="若跌破 20 日均线或基本面转弱，应重新评估持仓理由",
+                risk_note="当前更像持有而非追涨窗口，需持续跟踪业绩兑现度",
             )
         return BuySellSignal(
             bias="neutral",
-            entry_hint="等待突破关键压力位或基本面催化再考虑参与",
-            exit_hint="跌破阶段支撑位时应重新评估仓位",
-            risk_note="趋势未完全明朗，容易出现反复震荡",
+            entry_hint="先观察均线关系和盈利指标是否同步改善，再决定是否参与",
+            exit_hint="若迟迟无法突破关键压力位，继续观望优于仓促进场",
+            risk_note="信号分化阶段容易反复震荡，等待更明确的赔率机会",
         )
+
+    @staticmethod
+    def _classify_valuation(pe_ratio: float, pb_ratio: float) -> tuple[str, str]:
+        if pe_ratio <= 20 and pb_ratio <= 3:
+            return "positive", f"估值处于相对合理区间，动态市盈率 {pe_ratio:.2f}、市净率 {pb_ratio:.2f}"
+        if pe_ratio >= 35 or pb_ratio >= 6:
+            return "negative", f"估值偏高，动态市盈率 {pe_ratio:.2f}、市净率 {pb_ratio:.2f} 已抬升风险收益要求"
+        return "neutral", f"估值中性，动态市盈率 {pe_ratio:.2f}、市净率 {pb_ratio:.2f} 仍需结合业绩验证"
+
+    @staticmethod
+    def _classify_quality(roe: float, revenue_growth: float) -> tuple[str, str]:
+        if roe >= 12 and revenue_growth >= 10:
+            return "positive", f"盈利质量较稳，ROE {roe:.2f}% 且营收增速 {revenue_growth:.2f}%"
+        if roe < 6 or revenue_growth < 0:
+            return "negative", f"基本面承压，ROE {roe:.2f}% 与营收增速 {revenue_growth:.2f}% 难以支撑乐观预期"
+        return "neutral", f"基本面分化，ROE {roe:.2f}% 与营收增速 {revenue_growth:.2f}% 仍待进一步确认"
+
+    @staticmethod
+    def _classify_trend(ma5: float, ma20: float, change_pct: float) -> tuple[str, str]:
+        premium = (ma5 - ma20) / ma20 if ma20 else 0.0
+        if premium >= 0.02 and change_pct >= 0:
+            return "positive", f"短线趋势占优，5 日均线高于 20 日均线约 {premium:.1%} 且当日涨跌幅 {change_pct:.2f}%"
+        if premium <= -0.02 and change_pct <= 0:
+            return "negative", f"趋势偏弱，5 日均线低于 20 日均线约 {abs(premium):.1%} 且当日涨跌幅 {change_pct:.2f}%"
+        return "neutral", f"均线趋势尚未拉开，5 日与 20 日均线差距约 {premium:.1%}"
+
+    @staticmethod
+    def _classify_momentum(rsi: float) -> tuple[str, str]:
+        if 45 <= rsi <= 65:
+            return "positive", f"动量健康，RSI {rsi:.2f} 处于可持续区间"
+        if rsi >= 75:
+            return "negative", f"短线过热，RSI {rsi:.2f} 提示追高回撤风险"
+        if rsi <= 30:
+            return "negative", f"动量偏弱，RSI {rsi:.2f} 反映卖压仍待消化"
+        return "neutral", f"动量中性，RSI {rsi:.2f} 暂未给出明确方向"

@@ -68,8 +68,8 @@
         "Expose the main reasons behind the recommendation"
       ],
       "priority": 5,
-      "passes": false,
-      "notes": "Current heuristics are intentionally simple and should be made more explainable."
+      "passes": true,
+      "notes": "Recommendation scoring now uses explicit valuation, quality, trend, and momentum thresholds, and buy-sell hints reuse the same action logic."
     },
     {
       "id": "US-006",

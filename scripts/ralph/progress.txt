@@ -7,6 +7,7 @@ Started: Thu Apr 09 2026
 - Treat mock market data as a local-development escape hatch only; never use it to mask AkShare upstream failures for real stock lookups.
 - Keep local RAG retrieval fully offline by pairing Chroma persistence with a deterministic in-process embedding function.
 - Keep the API answer as a single string, but enforce fixed section headers so backend structure and frontend rendering can evolve without changing the response schema.
+- Drive recommendation actions and buy-sell hints from the same explicit signal assessment so user-facing guidance stays internally consistent.
 
 ## 2026-04-10 00:17:25 CST - US-002
 - Hardened the AkShare provider so valid symbols use real spot and history data, invalid symbols return clear errors, and upstream failures no longer silently fall back to mock snapshots.
@@ -42,4 +43,16 @@ Started: Thu Apr 09 2026
   - Multi-line answers need `white-space: pre-line` in the current UI or the sections collapse into a paragraph.
   - Useful context
   - Keeping LLM output confined to the conclusion preserves consistent formatting even when the model response is more free-form.
+---
+
+## 2026-04-10 00:39:18 CST - US-005
+- Reworked recommendation heuristics into explicit valuation, quality, trend, and momentum thresholds, and aligned buy/hold/watch/sell hints with the same action logic.
+- Files changed: `app/services/qa_service.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Reuse one recommendation assessment to drive both the headline action and the downstream signal copy so the API never sends conflicting guidance.
+  - Gotchas encountered
+  - Coarse score-only heuristics make watch and hold collapse together, so action thresholds need both weighted totals and positive or negative signal counts.
+  - Useful context
+  - Keeping the public recommendation schema unchanged lets the frontend pick up stronger reasoning without any contract changes.
 ---
