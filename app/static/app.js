@@ -63,6 +63,12 @@ function renderResult(data) {
     ['时效性', data.evaluation.timeliness],
     ['推荐质量', data.evaluation.recommendation_quality],
   ].map(([label, value]) => makeMetric(label, value)));
+
+  const evaluationNotes = document.getElementById('evaluationNotes');
+  const noteItems = data.evaluation.breakdown?.length
+    ? data.evaluation.breakdown.map((item) => `${item.label}：${item.summary}`)
+    : data.evaluation.notes;
+  evaluationNotes.replaceChildren(...noteItems.map(makeListItem));
 }
 
 function makeListItem(text) {

@@ -81,7 +81,7 @@
         "Expose evaluation output clearly in both API and UI"
       ],
       "priority": 6,
-      "passes": false,
+      "passes": true,
       "notes": "MVP heuristics exist but need to be made more explicit and presentation-ready."
     },
     {

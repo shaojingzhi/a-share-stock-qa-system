@@ -28,11 +28,19 @@ class BuySellSignal(BaseModel):
     risk_note: str
 
 
+class EvaluationDetail(BaseModel):
+    key: str
+    label: str
+    score: float
+    summary: str
+
+
 class EvaluationScores(BaseModel):
     answer_relevance: float
     answer_groundedness: float
     timeliness: float
     recommendation_quality: float
+    breakdown: list[EvaluationDetail]
     notes: list[str]
 
 

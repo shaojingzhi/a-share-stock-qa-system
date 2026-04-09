@@ -8,6 +8,7 @@ Started: Thu Apr 09 2026
 - Keep local RAG retrieval fully offline by pairing Chroma persistence with a deterministic in-process embedding function.
 - Keep the API answer as a single string, but enforce fixed section headers so backend structure and frontend rendering can evolve without changing the response schema.
 - Drive recommendation actions and buy-sell hints from the same explicit signal assessment so user-facing guidance stays internally consistent.
+- Keep heuristic evaluation reusable by returning both stable top-level scores and a per-metric explanation breakdown that the UI can render directly.
 
 ## 2026-04-10 00:17:25 CST - US-002
 - Hardened the AkShare provider so valid symbols use real spot and history data, invalid symbols return clear errors, and upstream failures no longer silently fall back to mock snapshots.
@@ -55,4 +56,16 @@ Started: Thu Apr 09 2026
   - Coarse score-only heuristics make watch and hold collapse together, so action thresholds need both weighted totals and positive or negative signal counts.
   - Useful context
   - Keeping the public recommendation schema unchanged lets the frontend pick up stronger reasoning without any contract changes.
+---
+
+## 2026-04-10 00:46:21 CST - US-006
+- Expanded evaluation scoring into explicit per-metric heuristics, added an API breakdown payload with explanations, and rendered those explanations in the web UI.
+- Files changed: `app/models/schemas.py`, `app/services/evaluation.py`, `app/static/app.js`, `app/static/style.css`, `app/templates/index.html`, `README.md`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Keep evaluation heuristics explainable by packaging each score with a short summary that can be reused in both the API response and the UI.
+  - Gotchas encountered
+  - Live AkShare validation can fail independently of the evaluation path, so browser verification is more reliable when driven with a representative in-page payload.
+  - Useful context
+  - The existing frontend can absorb richer evaluation detail without breaking because it already treats the response as display data rather than a rigid view model.
 ---

@@ -93,6 +93,11 @@ button {
   border: 1px solid var(--line);
 }
 .metric strong { display: block; font-size: 24px; margin-top: 6px; }
+.evaluation-notes {
+  margin-top: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+}
 
 ul { margin: 0; padding-left: 18px; }
 li { margin-bottom: 10px; }
