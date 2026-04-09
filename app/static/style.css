@@ -75,6 +75,7 @@ button {
 .left-column, .right-column { display: grid; gap: 20px; }
 .accent { border-left: 5px solid var(--accent); }
 .hidden { display: none; }
+#answer { white-space: pre-line; line-height: 1.7; }
 
 #evidence { display: grid; gap: 12px; }
 .evidence-item {

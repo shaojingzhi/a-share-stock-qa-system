@@ -55,8 +55,8 @@
         "Keep API response contract stable for the existing frontend"
       ],
       "priority": 4,
-      "passes": false,
-      "notes": "Current answer text is usable but still mostly free-form."
+      "passes": true,
+      "notes": "Answers now always return fixed sections for conclusion, fundamentals, technicals, recommendation, and risk while keeping the existing string-based API contract."
     },
     {
       "id": "US-005",

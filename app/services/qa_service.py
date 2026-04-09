@@ -58,17 +58,30 @@ class StockQAService:
     ) -> str:
         prompt = LLMClient.build_prompt(payload.symbol, payload.question, [item.content for item in evidence])
         llm_response = await self.llm_client.complete(prompt)
-        if llm_response:
-            return llm_response
-
-        return (
-            f"针对 {company_name}（{payload.symbol}）的问题“{payload.question}”，"
-            f"当前可从基本面和技术面两侧综合判断。基本面方面：{fundamental_summary}"
-            f"技术面方面：{technical_summary}"
-            f"综合来看，当前建议偏向 {recommendation.action}，"
-            f"主要因为估值、趋势与动量尚可，但仍需注意 {signals.risk_note}。"
-            f"若考虑交易节奏，可参考入场提示“{signals.entry_hint}”与离场提示“{signals.exit_hint}”。"
-            "以上内容仅作研究辅助，不构成投资建议。"
+        conclusion = llm_response or (
+            f"针对 {company_name}（{payload.symbol}）的问题“{payload.question}”，当前可从基本面和技术面两侧综合判断，"
+            f"结论偏向 {recommendation.action}。"
+        )
+        evidence_summary = "；".join(item.source for item in evidence[:2]) if evidence else "暂无新增检索证据"
+        return "\n".join(
+            [
+                "【核心结论】",
+                conclusion.strip(),
+                "",
+                "【基本面】",
+                fundamental_summary,
+                "",
+                "【技术面】",
+                technical_summary,
+                "",
+                "【推荐建议】",
+                f"当前建议：{recommendation.action}（置信度 {recommendation.confidence:.0%}）。{recommendation.rationale}",
+                f"买卖提示：{signals.entry_hint}；离场提示：{signals.exit_hint}。",
+                "",
+                "【风险提示】",
+                f"重点风险：{signals.risk_note}。证据参考：{evidence_summary}。",
+                "以上内容仅作研究辅助，不构成投资建议。",
+            ]
         )
 
     def _build_recommendation(self, snapshot) -> Recommendation:

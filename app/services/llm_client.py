@@ -41,6 +41,7 @@ class LLMClient:
                 "symbol": symbol,
                 "question": question,
                 "requirements": [
+                    "严格按以下章节输出：核心结论、基本面、技术面、推荐建议、风险提示",
                     "结合基本面与技术面回答",
                     "输出推荐方向和买卖提示",
                     "强调不确定性与风险",
