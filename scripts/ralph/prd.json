@@ -42,8 +42,8 @@
         "Keep vector store configuration externalized"
       ],
       "priority": 3,
-      "passes": false,
-      "notes": "Current evidence is synthetic scaffold output and should be replaced by true local retrieval."
+      "passes": true,
+      "notes": "Evidence snippets are now persisted into local Chroma storage, queried per symbol, and returned with source, relevance, and timestamp metadata."
     },
     {
       "id": "US-004",

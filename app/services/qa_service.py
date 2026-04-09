@@ -30,6 +30,7 @@ class StockQAService:
             payload.symbol,
             payload.question,
             [fundamental_summary, technical_summary],
+            snapshot.timestamp,
         )
         recommendation = self._build_recommendation(snapshot)
         signals = self._build_signals(snapshot)
