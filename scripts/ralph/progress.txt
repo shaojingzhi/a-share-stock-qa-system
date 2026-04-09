@@ -1,0 +1,6 @@
+# Ralph Progress Log
+Started: Thu Apr 09 2026
+---
+
+## Codebase Patterns
+- Repository is intentionally minimal; keep bootstrap stories small and self-contained.

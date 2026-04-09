@@ -1,0 +1,122 @@
+const askButton = document.getElementById('askButton');
+const results = document.getElementById('results');
+const symbolInput = document.getElementById('symbol');
+const questionInput = document.getElementById('question');
+
+document.querySelectorAll('.chip').forEach((button) => {
+  button.addEventListener('click', () => {
+    questionInput.value = button.dataset.question;
+  });
+});
+
+askButton.addEventListener('click', async () => {
+  const symbol = symbolInput.value.trim();
+  const question = questionInput.value.trim();
+  if (!symbol || !question) {
+    alert('请填写股票代码和问题');
+    return;
+  }
+
+  askButton.disabled = true;
+  askButton.textContent = '分析中...';
+
+  try {
+    const response = await fetch('/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol, question }),
+    });
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || '分析失败');
+    }
+    const data = await response.json();
+    renderResult(data);
+  } catch (error) {
+    alert(error.message || '分析失败，请稍后重试');
+  } finally {
+    askButton.disabled = false;
+    askButton.textContent = '开始分析';
+  }
+});
+
+function renderResult(data) {
+  results.classList.remove('hidden');
+  document.getElementById('answer').textContent = data.answer;
+  document.getElementById('recommendation').textContent = `${labelAction(data.recommendation.action)} ｜ 置信度 ${toPercent(data.recommendation.confidence)} ｜ ${data.recommendation.rationale}`;
+
+  const signals = document.getElementById('signals');
+  signals.replaceChildren(
+    makeListItem(`方向：${labelBias(data.signals.bias)}`),
+    makeListItem(`入场提示：${data.signals.entry_hint}`),
+    makeListItem(`离场提示：${data.signals.exit_hint}`),
+    makeListItem(`风险提示：${data.signals.risk_note}`),
+  );
+
+  const evidence = document.getElementById('evidence');
+  evidence.replaceChildren(...data.evidence.map(makeEvidenceItem));
+
+  const evaluation = document.getElementById('evaluation');
+  evaluation.replaceChildren(...[
+    ['相关性', data.evaluation.answer_relevance],
+    ['可信度', data.evaluation.answer_groundedness],
+    ['时效性', data.evaluation.timeliness],
+    ['推荐质量', data.evaluation.recommendation_quality],
+  ].map(([label, value]) => makeMetric(label, value)));
+}
+
+function makeListItem(text) {
+  const item = document.createElement('li');
+  item.textContent = text;
+  return item;
+}
+
+function makeEvidenceItem(item) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'evidence-item';
+
+  const meta = document.createElement('div');
+  meta.className = 'evidence-meta';
+  meta.textContent = `${item.source} · 相关性 ${toPercent(item.relevance)} · ${item.timestamp}`;
+
+  const content = document.createElement('div');
+  content.textContent = item.content;
+
+  wrapper.append(meta, content);
+  return wrapper;
+}
+
+function makeMetric(label, value) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'metric';
+
+  const span = document.createElement('span');
+  span.textContent = label;
+
+  const strong = document.createElement('strong');
+  strong.textContent = toPercent(value);
+
+  wrapper.append(span, strong);
+  return wrapper;
+}
+
+function labelAction(action) {
+  return {
+    buy: '建议买入',
+    hold: '建议持有',
+    sell: '建议卖出',
+    watch: '建议观察',
+  }[action] || action;
+}
+
+function labelBias(bias) {
+  return {
+    bullish: '偏多',
+    neutral: '中性',
+    bearish: '偏空',
+  }[bias] || bias;
+}
+
+function toPercent(value) {
+  return `${Math.round(value * 100)}%`;
+}

@@ -1,0 +1,52 @@
+# A 股股票分析问答系统
+
+一个面向 A 股研究场景的问答系统原型，结合结构化股票数据、RAG 检索和可配置大模型，支持基本面、技术面问答，并输出推荐、买卖点提示与质量评估。
+
+## MVP 能力
+
+- 股票代码 + 自然语言问题输入
+- 基本面摘要、技术面摘要生成
+- 本地证据检索骨架与证据返回
+- 可配置 LLM 问答链路
+- 推荐方向、买卖提示、风险说明
+- 回答质量与推荐质量的基础评估
+
+## 快速开始
+
+1. 创建虚拟环境并安装依赖
+2. 配置环境变量
+3. 启动服务
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload
+```
+
+打开 `http://127.0.0.1:8000`。
+
+## 环境变量
+
+- `LLM_API_KEY`
+- `LLM_BASE_URL`
+- `LLM_MODEL`
+- `STOCK_DATA_PROVIDER`
+- `VECTOR_STORE_PATH`
+- `ALLOW_MOCK_DATA`
+
+## 项目结构
+
+- `app/main.py` FastAPI 入口
+- `app/services/` 数据、检索、问答、评估服务
+- `app/templates/index.html` Web 页面
+- `app/static/` 前端脚本与样式
+
+## 说明
+
+- 默认数据源实现为 `AkShare` 适配层
+- 开发环境默认允许在实时数据失败时回退到演示数据，但无效股票代码仍会报错
+- 如果未配置真实 LLM，会自动退化为规则式分析回答，便于本地开发
+- 当前证据检索为本地骨架实现，后续可接入真实向量化与持久化 RAG
+- 当前评估模块为 MVP 启发式实现，后续可接入 `RAGAS` 与回测框架

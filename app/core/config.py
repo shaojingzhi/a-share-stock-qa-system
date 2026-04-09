@@ -1,0 +1,35 @@
+from dataclasses import dataclass
+import os
+
+try:
+    from dotenv import load_dotenv
+except Exception:
+    load_dotenv = None
+
+
+if load_dotenv is not None:
+    load_dotenv()
+
+
+def _get_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str = os.getenv("APP_NAME", "A股股票分析问答系统")
+    app_env: str = os.getenv("APP_ENV", "dev")
+    llm_api_key: str = os.getenv("LLM_API_KEY", "")
+    llm_base_url: str = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1")
+    llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
+    stock_data_provider: str = os.getenv("STOCK_DATA_PROVIDER", "akshare")
+    vector_store_path: str = os.getenv("VECTOR_STORE_PATH", "./data/chroma")
+    allow_mock_data: bool = False
+
+
+settings = Settings(
+    allow_mock_data=_get_bool("ALLOW_MOCK_DATA", os.getenv("APP_ENV", "dev") == "dev"),
+)

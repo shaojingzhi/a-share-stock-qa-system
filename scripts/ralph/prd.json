@@ -1,0 +1,101 @@
+{
+  "project": "a-share-stock-qa-system",
+  "branchName": "ralph/a-share-qa-mvp",
+  "description": "Continue building an A-share stock analysis QA system with stronger real-data retrieval, persistent RAG, recommendation refinement, and evaluation.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Scaffold MVP backend and web UI",
+      "description": "As a product owner, I want a runnable MVP skeleton so the core stock QA workflow can be developed iteratively.",
+      "acceptanceCriteria": [
+        "Create FastAPI project structure",
+        "Provide a simple web UI for stock code and question input",
+        "Return answer, evidence, recommendation, signals, and evaluation",
+        "Document local startup steps"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "FastAPI skeleton, web UI, response schema, startup docs, and smoke validation are already in place."
+    },
+    {
+      "id": "US-002",
+      "title": "Harden A-share structured data retrieval",
+      "description": "As an analyst, I want real stock lookups to be reliable and clearly fail when data is unavailable so answers stay grounded and not misleading.",
+      "acceptanceCriteria": [
+        "Use AkShare as the default real data source for valid stock codes",
+        "Return clear errors for nonexistent symbols or upstream data failures instead of fabricated success results",
+        "Generate fundamental and technical summaries from retrieved data when lookup succeeds",
+        "Keep a documented and explicit development-only fallback path if mock data is enabled"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": "Current provider works as a scaffold but still needs stricter real-data behavior and explicit fallback handling."
+    },
+    {
+      "id": "US-003",
+      "title": "Implement persistent RAG evidence retrieval",
+      "description": "As a user, I want answers to cite retrievable stored evidence so I can inspect the basis for each recommendation.",
+      "acceptanceCriteria": [
+        "Persist retrievable knowledge snippets into local Chroma storage",
+        "Query the stored evidence for each ask request",
+        "Return evidence with source, relevance, and timestamp metadata",
+        "Keep vector store configuration externalized"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": "Current evidence is synthetic scaffold output and should be replaced by true local retrieval."
+    },
+    {
+      "id": "US-004",
+      "title": "Strengthen structured answer generation",
+      "description": "As a user, I want answers to follow a consistent structure for conclusion, fundamentals, technicals, recommendation, and risk so they are easier to trust and compare.",
+      "acceptanceCriteria": [
+        "Return consistently structured answer sections for core conclusion, fundamentals, technicals, recommendation, and risk",
+        "Preserve fallback behavior when no real LLM is configured",
+        "Keep API response contract stable for the existing frontend"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": "Current answer text is usable but still mostly free-form."
+    },
+    {
+      "id": "US-005",
+      "title": "Refine recommendation and buy-sell logic",
+      "description": "As an investment researcher, I want recommendation logic to use clearer signals so buy, hold, watch, and sell outputs are easier to justify.",
+      "acceptanceCriteria": [
+        "Use more explicit signal thresholds for recommendation actions",
+        "Ensure buy-sell hints align with recommendation output",
+        "Expose the main reasons behind the recommendation"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": "Current heuristics are intentionally simple and should be made more explainable."
+    },
+    {
+      "id": "US-006",
+      "title": "Expand answer and recommendation evaluation",
+      "description": "As a system builder, I want evaluation outputs to be clearer and more reusable so the system can be improved systematically.",
+      "acceptanceCriteria": [
+        "Score answer relevance, groundedness, and timeliness",
+        "Score recommendation quality with an extendable method",
+        "Expose evaluation output clearly in both API and UI"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": "MVP heuristics exist but need to be made more explicit and presentation-ready."
+    },
+    {
+      "id": "US-007",
+      "title": "Add recommendation tracking foundation",
+      "description": "As a researcher, I want recommendations and evaluation outputs to be persisted so later backtesting and quality review become possible.",
+      "acceptanceCriteria": [
+        "Persist each ask result to local storage",
+        "Store symbol, recommendation, confidence, and evaluation metrics",
+        "Document how this storage can support later backtesting"
+      ],
+      "priority": 7,
+      "passes": false,
+      "notes": "This is the bridge to future recommendation-quality backtesting."
+    }
+  ]
+}
