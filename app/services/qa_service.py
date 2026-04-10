@@ -10,6 +10,7 @@ from app.services.recommendation_store import RecommendationStoreService
 
 
 SIGNAL_WEIGHTS = {"positive": 2, "neutral": 0, "negative": -2}
+ACTION_LABELS = {"buy": "买入", "hold": "持有", "sell": "卖出", "watch": "观察"}
 
 
 class StockQAService:
@@ -32,12 +33,7 @@ class StockQAService:
         snapshot = self.data_provider.get_snapshot(payload.symbol)
         fundamental_summary = self.data_provider.build_fundamental_summary(snapshot)
         technical_summary = self.data_provider.build_technical_summary(snapshot)
-        evidence = self.knowledge_base.retrieve(
-            payload.symbol,
-            payload.question,
-            [fundamental_summary, technical_summary],
-            snapshot.timestamp,
-        )
+        evidence = self.knowledge_base.retrieve(payload.symbol, payload.question, [fundamental_summary, technical_summary], snapshot.timestamp)
         recommendation = self._build_recommendation(snapshot)
         signals = self._build_signals(snapshot, recommendation)
         answer = await self._build_answer(payload, snapshot.company_name, fundamental_summary, technical_summary, evidence, recommendation, signals)
@@ -51,7 +47,10 @@ class StockQAService:
             evidence=evidence,
             evaluation=evaluation,
         )
-        self.recommendation_store.persist(payload.question, response)
+        try:
+            self.recommendation_store.persist(payload.question, response)
+        except OSError:
+            pass
         return response
 
     async def _build_answer(
@@ -66,9 +65,10 @@ class StockQAService:
     ) -> str:
         prompt = LLMClient.build_prompt(payload.symbol, payload.question, [item.content for item in evidence])
         llm_response = await self.llm_client.complete(prompt)
+        action_label = ACTION_LABELS.get(recommendation.action, recommendation.action)
         conclusion = llm_response or (
             f"针对 {company_name}（{payload.symbol}）的问题“{payload.question}”，当前可从基本面和技术面两侧综合判断，"
-            f"结论偏向 {recommendation.action}。"
+            f"结论偏向 {action_label}。"
         )
         evidence_summary = "；".join(item.source for item in evidence[:2]) if evidence else "暂无新增检索证据"
         return "\n".join(
@@ -83,7 +83,7 @@ class StockQAService:
                 technical_summary,
                 "",
                 "【推荐建议】",
-                f"当前建议：{recommendation.action}（置信度 {recommendation.confidence:.0%}）。{recommendation.rationale}",
+                f"当前建议：{action_label}（置信度 {recommendation.confidence:.0%}）。{recommendation.rationale}",
                 f"买卖提示：{signals.entry_hint}；离场提示：{signals.exit_hint}。",
                 "",
                 "【风险提示】",

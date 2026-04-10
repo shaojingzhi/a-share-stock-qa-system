@@ -4,3 +4,5 @@ scripts/ralph/.last-branch
 __pycache__/
 .env
 data/chroma/
+data/chroma-test/
+data/recommendations.jsonl

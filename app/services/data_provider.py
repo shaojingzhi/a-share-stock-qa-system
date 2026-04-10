@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 
@@ -39,29 +39,36 @@ class AkshareStockDataProvider:
                 return self._mock_snapshot(symbol)
             raise RuntimeError("AkShare 不可用，请先安装依赖或开启 allow_mock_data。")
 
-        spot_row = self._get_spot_row(symbol)
-        history_df = self._get_history(symbol)
-        price = self._to_float(spot_row.get("最新价"), 0.0)
-        change_pct = self._to_float(spot_row.get("涨跌幅"), 0.0)
-        pe_ratio = self._to_float(spot_row.get("市盈率-动态"), 0.0)
-        pb_ratio = self._to_float(spot_row.get("市净率"), 0.0)
-        company_name = str(spot_row.get("名称", symbol))
-        roe, revenue_growth = self._get_financial_metrics(symbol)
-        ma5, ma20, rsi = self._get_technical_metrics(history_df, price)
-        return StockSnapshot(
-            symbol=symbol,
-            company_name=company_name,
-            price=price,
-            change_pct=change_pct,
-            pe_ratio=pe_ratio,
-            pb_ratio=pb_ratio,
-            roe=roe,
-            revenue_growth=revenue_growth,
-            ma5=ma5,
-            ma20=ma20,
-            rsi=rsi,
-            timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        )
+        try:
+            spot_row = self._get_spot_row(symbol)
+            history_df = self._get_history(symbol)
+            price = self._to_float(spot_row.get("最新价"), 0.0)
+            change_pct = self._to_float(spot_row.get("涨跌幅"), 0.0)
+            pe_ratio = self._to_float(spot_row.get("市盈率-动态"), 0.0)
+            pb_ratio = self._to_float(spot_row.get("市净率"), 0.0)
+            company_name = str(spot_row.get("名称", symbol))
+            roe, revenue_growth = self._get_financial_metrics(symbol)
+            ma5, ma20, rsi = self._get_technical_metrics(history_df, price)
+            return StockSnapshot(
+                symbol=symbol,
+                company_name=company_name,
+                price=price,
+                change_pct=change_pct,
+                pe_ratio=pe_ratio,
+                pb_ratio=pb_ratio,
+                roe=roe,
+                revenue_growth=revenue_growth,
+                ma5=ma5,
+                ma20=ma20,
+                rsi=rsi,
+                timestamp=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            )
+        except ValueError:
+            raise
+        except RuntimeError:
+            if self.allow_mock_data:
+                return self._mock_snapshot(symbol)
+            raise
 
     def build_fundamental_summary(self, snapshot: StockSnapshot) -> str:
         return (
@@ -78,8 +85,9 @@ class AkshareStockDataProvider:
         )
 
     def _get_spot_row(self, symbol: str) -> pd.Series:
+        ak_client = cast(Any, ak)
         try:
-            spot_df = ak.stock_zh_a_spot_em()
+            spot_df = ak_client.stock_zh_a_spot_em()
         except Exception as exc:
             raise RuntimeError("AkShare 行情接口调用失败，请稍后重试。") from exc
 
@@ -94,8 +102,9 @@ class AkshareStockDataProvider:
         return matches.iloc[0]
 
     def _get_history(self, symbol: str) -> pd.DataFrame:
+        ak_client = cast(Any, ak)
         try:
-            history_df = ak.stock_zh_a_hist(symbol=symbol, period="daily", adjust="qfq")
+            history_df = ak_client.stock_zh_a_hist(symbol=symbol, period="daily", adjust="qfq")
         except Exception as exc:
             raise RuntimeError("AkShare 历史行情获取失败，请稍后重试。") from exc
 
@@ -121,7 +130,7 @@ class AkshareStockDataProvider:
         return roe, revenue_growth
 
     def _get_technical_metrics(self, history_df: pd.DataFrame, current_price: float) -> tuple[float, float, float]:
-        closes = history_df["收盘"].dropna().astype(float)
+        closes = cast(Any, history_df["收盘"].dropna().astype(float))
         if closes.empty:
             raise RuntimeError("历史行情中缺少有效收盘价，无法生成技术面摘要。")
 
@@ -163,13 +172,13 @@ class AkshareStockDataProvider:
         return 0.0
 
     @staticmethod
-    def _rolling_mean(values: pd.Series, window: int, default: float) -> float:
+    def _rolling_mean(values: Any, window: int, default: float) -> float:
         if len(values) < window:
             return float(values.iloc[-1]) if not values.empty else default
         return float(values.tail(window).mean())
 
     @staticmethod
-    def _calculate_rsi(closes: pd.Series, period: int = 14) -> float:
+    def _calculate_rsi(closes: Any, period: int = 14) -> float:
         if len(closes) <= period:
             return 50.0
 

@@ -55,7 +55,7 @@ class EvaluationService:
         )
 
     def _score_groundedness(self, answer: str, evidence_count: int) -> EvaluationDetail:
-        references_evidence = "证据参考" in answer
+        references_evidence = evidence_count > 0 and "证据参考" in answer and "暂无新增检索证据" not in answer
         score = min(0.97, 0.42 + evidence_count * 0.16 + (0.12 if references_evidence else 0.0))
         return self._detail(
             key="answer_groundedness",
