@@ -73,6 +73,7 @@ class AgentStateTransition(BaseModel):
 
 
 class AgentTraceRecord(BaseModel):
+    run_id: str
     recorded_at: str
     symbol: str
     question: str

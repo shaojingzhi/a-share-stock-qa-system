@@ -79,6 +79,31 @@ Started: Thu Apr 09 2026
   - JSON Lines is enough for the current single-writer workflow and keeps historical recommendation records easy to extend with realized-return labels later.
   - Gotchas encountered
   - Broader container smoke checks still depend on `chromadb` being installed locally, so focused validation should exercise the new persistence path directly.
+- Useful context
+- Keep the storage path configurable so local experiments can isolate recommendation histories without moving the vector store.
+---
+
+## 2026-04-11 17:46:28 CST - Historical alignment for US-017 to US-023
+- These stories were completed manually before the durable-runtime Ralph PRD was created, but they are part of the same evolving agent architecture history.
+- Stories covered: `US-017` planner layer, `US-018` executor layer, `US-019` evaluator layer, `US-020` task state machine, `US-021` architecture-aware trace UI, `US-022` architecture-aware benchmark hooks, `US-023` architecture documentation.
+- Files changed across this manually completed slice included: `app/services/agent_planner.py`, `app/services/agent_executor.py`, `app/services/agent_evaluator.py`, `app/services/agent_state.py`, `app/services/agent_memory.py`, `app/services/agent_runner.py`, `app/services/qa_service.py`, `app/services/benchmark_service.py`, `app/services/container.py`, `app/models/schemas.py`, `app/main.py`, `app/static/app.js`, `app/static/style.css`, `app/templates/index.html`, `README.md`, `README.en.md`.
+- Learnings for future iterations:
+  - Patterns discovered
+  - Keep planner, executor, evaluator, trace, and task state as separate layers so durable runtime work can attach cleanly.
+  - Gotchas encountered
+  - Benchmark runs need isolated trace storage or they will pollute normal runtime history.
+- Useful context
+- The current codebase already supports architecture-aware trace sections, evaluator decisions, and task states, so durable runtime can build on those rather than reintroducing them.
+---
+
+## 2026-04-11 17:46:28 CST - US-024
+- Added a request-scoped `run_id` generated at the start of each `/api/ask` execution and persisted it into both success and failure trace records.
+- Files changed: `app/models/schemas.py`, `app/services/agent_memory.py`, `app/services/qa_service.py`, `app/services/benchmark_service.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Adding run-scoped identifiers to trace first keeps `/api/ask` backward compatible while durable runtime storage is still being introduced.
+  - Gotchas encountered
+  - Any reader of historical trace files must backfill newly required fields like `run_id` or old records become unreadable.
   - Useful context
-  - Keep the storage path configurable so local experiments can isolate recommendation histories without moving the vector store.
+  - This `run_id` is currently trace-first metadata and can be reused directly by the upcoming durable run store stories.
 ---

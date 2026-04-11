@@ -126,6 +126,7 @@ class BenchmarkService:
             try:
                 payload = json.loads(line)
                 if isinstance(payload, dict):
+                    payload.setdefault("run_id", "unknown-run")
                     payload.setdefault("expected_tools", [])
                     payload.setdefault("evaluator_decisions", [])
                     payload.setdefault("state_transitions", [])

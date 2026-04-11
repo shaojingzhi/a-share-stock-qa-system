@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from app.core.config import Settings
 from app.models.schemas import AskRequest, AskResponse, BuySellSignal, Recommendation
 from app.services.agent_executor import AgentExecutor
@@ -40,8 +42,9 @@ class StockQAService:
         self.llm_client = LLMClient(settings.llm_api_key, settings.llm_base_url, settings.llm_model)
 
     async def answer(self, payload: AskRequest, *, persist_side_effects: bool = True, persist_trace: bool = True, trace_memory_path: str | None = None) -> AskResponse:
+        run_id = str(uuid.uuid4())
         state_machine = AgentStateMachine()
-        trace_payload: dict = {"mode": "unknown", "intent": "unknown", "plan": [], "expected_tools": []}
+        trace_payload: dict = {"run_id": run_id, "mode": "unknown", "intent": "unknown", "plan": [], "expected_tools": []}
         try:
             state_machine.transition("planned", "接收请求并生成 planner 输出。")
             plan = self.agent_planner.create_plan(payload)
@@ -67,6 +70,7 @@ class StockQAService:
                 )
             state_machine.transition("evaluating", "进入回答质量与推荐质量评估阶段。")
             trace_payload = {
+                "run_id": run_id,
                 "mode": execution.mode,
                 "intent": execution.intent,
                 "plan": execution.plan,

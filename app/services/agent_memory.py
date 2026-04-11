@@ -15,6 +15,7 @@ class AgentMemoryService:
     def persist(self, payload: AskRequest, trace: dict[str, Any], response: AskResponse) -> None:
         self.memory_path.parent.mkdir(parents=True, exist_ok=True)
         record = AgentTraceRecord(
+            run_id=str(trace.get("run_id", "unknown-run")),
             recorded_at=datetime.now(timezone.utc).isoformat(),
             symbol=payload.symbol,
             question=payload.question,
@@ -26,7 +27,7 @@ class AgentMemoryService:
             observations=self._build_observations(trace.get("observations", [])),
             evaluator_decisions=self._build_evaluator_decisions(trace.get("evaluator_decisions", [])),
             state_transitions=self._build_state_transitions(trace.get("state_transitions", [])),
-            final_state=str(trace.get("final_state", "completed")),
+            final_state=self._coerce_state(trace.get("final_state")),
             failure_reason=trace.get("failure_reason"),
             reflection=[str(item) for item in trace.get("reflection", [])],
             recommendation=response.recommendation.action,
@@ -39,6 +40,7 @@ class AgentMemoryService:
     def persist_failure(self, payload: AskRequest, trace: dict[str, Any], reason: str) -> None:
         self.memory_path.parent.mkdir(parents=True, exist_ok=True)
         record = AgentTraceRecord(
+            run_id=str(trace.get("run_id", "unknown-run")),
             recorded_at=datetime.now(timezone.utc).isoformat(),
             symbol=payload.symbol,
             question=payload.question,
@@ -71,6 +73,7 @@ class AgentMemoryService:
             try:
                 payload = json.loads(line)
                 if isinstance(payload, dict):
+                    payload.setdefault("run_id", "unknown-run")
                     payload.setdefault("expected_tools", [])
                     payload.setdefault("evaluator_decisions", [])
                     payload.setdefault("state_transitions", [])
@@ -156,3 +159,10 @@ class AgentMemoryService:
             except Exception:
                 continue
         return transitions
+
+    @staticmethod
+    def _coerce_state(value: Any) -> Literal["planned", "executing", "evaluating", "completed", "failed"]:
+        state = str(value or "completed")
+        if state in {"planned", "executing", "evaluating", "failed"}:
+            return cast(Literal["planned", "executing", "evaluating", "failed"], state)
+        return "completed"

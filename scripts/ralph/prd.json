@@ -1,227 +1,100 @@
 {
   "project": "a-share-stock-qa-system",
-  "branchName": "ralph/a-share-qa-mvp",
-  "description": "Upgrade the project into an interview-ready A-share research agent with trace UI, reflection and retry, high-value research tools, benchmark evaluation, and demo-ready documentation.",
+  "branchName": "ralph/durable-agent-runtime",
+  "description": "Upgrade the current request-scoped stock research agent into a minimal durable agent runtime with run ids, persisted run state, query APIs, failed-run resume, cancellation state, documentation, and benchmark hooks.",
   "userStories": [
     {
-      "id": "US-001",
-      "title": "Scaffold MVP backend and web UI",
-      "description": "As a product owner, I want a runnable MVP skeleton so the core stock QA workflow can be developed iteratively.",
+      "id": "US-024",
+      "title": "Add agent run model and run id",
+      "description": "As a developer, I want every agent execution to have a stable run id so that I can correlate API responses, trace records, and persisted runtime state.",
       "acceptanceCriteria": [
-        "Create FastAPI project structure",
-        "Provide a simple web UI for stock code and question input",
-        "Return answer, evidence, recommendation, signals, and evaluation",
-        "Document local startup steps"
+        "Generate a request-scoped run_id at the start of each /api/ask run",
+        "Persist run_id in the agent run record",
+        "Include run_id in trace records",
+        "Keep /api/ask backward compatible; adding run_id to trace is sufficient for this story",
+        "Typecheck passes"
       ],
-      "priority": 1,
+      "priority": 24,
       "passes": true,
-      "notes": "FastAPI skeleton, web UI, response schema, startup docs, and smoke validation are already in place."
+      "notes": "Each /api/ask run now generates a request-scoped run_id at the start of execution, writes it into success and failure trace records, and keeps the public AskResponse unchanged while older trace readers remain backward compatible."
     },
     {
-      "id": "US-002",
-      "title": "Harden A-share structured data retrieval",
-      "description": "As an analyst, I want real stock lookups to be reliable and clearly fail when data is unavailable so answers stay grounded and not misleading.",
+      "id": "US-025",
+      "title": "Persist run states and steps",
+      "description": "As a developer, I want run states and steps to be persisted so that a completed or failed run can be inspected after the request finishes.",
       "acceptanceCriteria": [
-        "Use AkShare as the default real data source for valid stock codes",
-        "Return clear errors for nonexistent symbols or upstream data failures instead of fabricated success results",
-        "Generate fundamental and technical summaries from retrieved data when lookup succeeds",
-        "Keep a documented and explicit development-only fallback path if mock data is enabled"
+        "Add local persistent storage for agent runs using JSONL or a similarly lightweight local store",
+        "Store run-level fields: run_id, symbol, question, status, created_at, updated_at, and failure_reason",
+        "Store step-level entries for planner, executor, evaluator, and finalization phases",
+        "Persist enough metadata to correlate stored steps with trace state transitions",
+        "Typecheck passes"
       ],
-      "priority": 2,
-      "passes": true,
-      "notes": "AkShare lookups now fail clearly on nonexistent symbols and upstream errors, while mock data remains an explicit development-only fallback when AkShare is unavailable."
+      "priority": 25,
+      "passes": false,
+      "notes": "Prefer a store abstraction that can later migrate to SQLite or Postgres."
     },
     {
-      "id": "US-003",
-      "title": "Implement persistent RAG evidence retrieval",
-      "description": "As a user, I want answers to cite retrievable stored evidence so I can inspect the basis for each recommendation.",
+      "id": "US-026",
+      "title": "Add run query API",
+      "description": "As a developer, I want to query a run by id so that I can debug durable runtime behavior without reading raw files.",
       "acceptanceCriteria": [
-        "Persist retrievable knowledge snippets into local Chroma storage",
-        "Query the stored evidence for each ask request",
-        "Return evidence with source, relevance, and timestamp metadata",
-        "Keep vector store configuration externalized"
+        "Add GET /api/runs/{run_id} or an equivalent endpoint",
+        "Return run metadata and ordered steps",
+        "Return 404 for missing runs",
+        "Keep response JSON simple and implementation-oriented",
+        "Typecheck passes"
       ],
-      "priority": 3,
-      "passes": true,
-      "notes": "Evidence snippets are now persisted into local Chroma storage, queried per symbol, and returned with source, relevance, and timestamp metadata."
+      "priority": 26,
+      "passes": false,
+      "notes": "This story depends on US-025 persistence."
     },
     {
-      "id": "US-004",
-      "title": "Strengthen structured answer generation",
-      "description": "As a user, I want answers to follow a consistent structure for conclusion, fundamentals, technicals, recommendation, and risk so they are easier to trust and compare.",
+      "id": "US-027",
+      "title": "Add resume from failed run",
+      "description": "As a developer, I want to resume a failed run so that transient tool or model errors do not require starting entirely from scratch.",
       "acceptanceCriteria": [
-        "Return consistently structured answer sections for core conclusion, fundamentals, technicals, recommendation, and risk",
-        "Preserve fallback behavior when no real LLM is configured",
-        "Keep API response contract stable for the existing frontend"
+        "Add a minimal resume endpoint such as POST /api/runs/{run_id}/resume",
+        "Resume only runs in failed status",
+        "Reuse the original symbol and question",
+        "Create either a linked child run or update the original run with a resume attempt",
+        "Record resume attempt metadata in persistent storage",
+        "Keep the implementation bounded with no unbounded retry loops",
+        "Typecheck passes"
       ],
-      "priority": 4,
-      "passes": true,
-      "notes": "Answers now always return fixed sections for conclusion, fundamentals, technicals, recommendation, and risk while keeping the existing string-based API contract."
+      "priority": 27,
+      "passes": false,
+      "notes": "Prefer a simple linked child run if it keeps storage easier to reason about."
     },
     {
-      "id": "US-005",
-      "title": "Refine recommendation and buy-sell logic",
-      "description": "As an investment researcher, I want recommendation logic to use clearer signals so buy, hold, watch, and sell outputs are easier to justify.",
+      "id": "US-028",
+      "title": "Add cancellation state",
+      "description": "As a developer, I want a run to support a cancellation state so that the runtime can represent user or system stop requests.",
       "acceptanceCriteria": [
-        "Use more explicit signal thresholds for recommendation actions",
-        "Ensure buy-sell hints align with recommendation output",
-        "Expose the main reasons behind the recommendation"
+        "Add cancelled as a persisted run status",
+        "Add POST /api/runs/{run_id}/cancel or an equivalent endpoint",
+        "Cancelling a completed run returns a clear no-op or conflict response",
+        "Cancelling a failed or pending run persists the new state",
+        "Document that cancellation is initially state-level only and does not yet terminate background workers",
+        "Typecheck passes"
       ],
-      "priority": 5,
-      "passes": true,
-      "notes": "Recommendation scoring now uses explicit valuation, quality, trend, and momentum thresholds, and buy-sell hints reuse the same action logic."
+      "priority": 28,
+      "passes": false,
+      "notes": "Cancellation is state-level only because execution is still request-scoped."
     },
     {
-      "id": "US-006",
-      "title": "Expand answer and recommendation evaluation",
-      "description": "As a system builder, I want evaluation outputs to be clearer and more reusable so the system can be improved systematically.",
+      "id": "US-029",
+      "title": "Add durable runtime docs and benchmark hook",
+      "description": "As a maintainer, I want durable runtime behavior documented and benchmark-visible so that future work can build on it safely.",
       "acceptanceCriteria": [
-        "Score answer relevance, groundedness, and timeliness",
-        "Score recommendation quality with an extendable method",
-        "Expose evaluation output clearly in both API and UI"
+        "Document the run model, step model, and run lifecycle",
+        "Document how /api/ask, trace, and run storage relate to each other",
+        "Add basic durable runtime metadata to benchmark output, such as run_id and final run status when available",
+        "Keep docs engineering-focused and avoid non-runtime narrative",
+        "Typecheck passes"
       ],
-      "priority": 6,
-      "passes": true,
-      "notes": "MVP heuristics exist but need to be made more explicit and presentation-ready."
-    },
-    {
-      "id": "US-007",
-      "title": "Add recommendation tracking foundation",
-      "description": "As a researcher, I want recommendations and evaluation outputs to be persisted so later backtesting and quality review become possible.",
-      "acceptanceCriteria": [
-        "Persist each ask result to local storage",
-        "Store symbol, recommendation, confidence, and evaluation metrics",
-        "Document how this storage can support later backtesting"
-      ],
-      "priority": 7,
-      "passes": true,
-      "notes": "Each ask result is now appended to local JSONL storage with symbol, recommendation, confidence, and evaluation metrics, and the storage path is documented for later backtesting extensions."
-    },
-    {
-      "id": "US-008",
-      "title": "Add structured agent trace model",
-      "description": "As an interviewer, I want the system to persist a structured agent trace so that I can inspect how the agent decided what to do.",
-      "acceptanceCriteria": [
-        "Add a structured agent trace model for plan, tool calls, observations, reflection, and final mode",
-        "Persist the trace to local storage per request",
-        "Keep the existing public response schema backward-compatible",
-        "Document which fields are trace-only and which remain user-facing"
-      ],
-      "priority": 8,
-      "passes": true,
-      "notes": "Trace persistence now uses a structured model with mode, intent, plan, tool calls, observations, reflection, recommendation, confidence, and evidence sources, while the public API schema remains unchanged and the README explains the trace-only boundary."
-    },
-    {
-      "id": "US-009",
-      "title": "Show agent trace in the UI",
-      "description": "As a demo viewer, I want to see the agent trace in the browser so that the system feels like a real agent instead of a black box.",
-      "acceptanceCriteria": [
-        "Add a trace panel to the existing web UI",
-        "Show plan steps, tool calls, and reflection results in a readable order",
-        "Keep the existing answer panel intact",
-        "Verify in browser using dev-browser skill"
-      ],
-      "priority": 9,
-      "passes": true,
-      "notes": "The web UI now includes an Agent Trace card with mode, intent, plan, tool calls, observations, and reflection, powered by a dedicated latest-trace API while keeping the existing answer panel intact."
-    },
-    {
-      "id": "US-010",
-      "title": "Add reflection and retry loop",
-      "description": "As a user, I want the agent to detect weak evidence and retry retrieval or tool usage so that the final answer is better grounded.",
-      "acceptanceCriteria": [
-        "Add an explicit evidence sufficiency check after tool execution",
-        "Trigger one bounded retry when evidence is weak or incomplete",
-        "Record the retry decision and result in the trace",
-        "Keep the retry bounded to avoid runaway loops"
-      ],
-      "priority": 10,
-      "passes": true,
-      "notes": "Tool-calling mode now includes an explicit evidence sufficiency check, one bounded retry round, and structured observations plus reflection results that record whether retry improved or failed to improve the result."
-    },
-    {
-      "id": "US-011",
-      "title": "Add news summary tool",
-      "description": "As a researcher, I want the agent to retrieve and summarize recent stock-related news so that the answer can include near-term catalysts and risks.",
-      "acceptanceCriteria": [
-        "Add a news retrieval tool with a stable interface",
-        "Return recent headlines or summary snippets as traceable evidence",
-        "Make the tool available in tool-calling mode",
-        "Gracefully degrade when no news source is configured"
-      ],
-      "priority": 11,
-      "passes": true,
-      "notes": "A get_recent_news tool is now exposed to tool-calling mode, returns recent headlines and snippets through a stable interface, merges news into returned evidence, and degrades gracefully to unavailable when the upstream source is missing or fails."
-    },
-    {
-      "id": "US-012",
-      "title": "Add announcement parsing tool",
-      "description": "As a researcher, I want the agent to parse company announcements so that important corporate events can affect the analysis.",
-      "acceptanceCriteria": [
-        "Add an announcement retrieval or parsing tool",
-        "Extract key event type, date, and summary",
-        "Make announcement results visible in trace and evidence",
-        "Gracefully degrade when no announcement source is configured"
-      ],
-      "priority": 12,
-      "passes": true,
-      "notes": "A get_recent_announcements tool now exposes recent company announcement metadata through tool-calling mode, merges announcement-derived evidence into results, and degrades gracefully when the upstream source is unavailable."
-    },
-    {
-      "id": "US-013",
-      "title": "Add stock screener tool",
-      "description": "As a user, I want the agent to screen candidate stocks using simple rules so that the project demonstrates more than single-stock QA.",
-      "acceptanceCriteria": [
-        "Add a stock screener tool that returns a small candidate list",
-        "Support simple rule-based filters such as valuation, growth, and trend",
-        "Provide a result format that can be consumed by the agent and displayed in the UI",
-        "Keep the initial scope small and deterministic"
-      ],
-      "priority": 13,
-      "passes": true,
-      "notes": "A deterministic screen_candidate_stocks tool now screens a small default universe using valuation, growth, and trend rules and exposes candidate stocks as tool-callable evidence."
-    },
-    {
-      "id": "US-014",
-      "title": "Add simple backtest for recommendations",
-      "description": "As an interviewer, I want to see a minimal recommendation backtest so that the project demonstrates a feedback loop beyond text quality.",
-      "acceptanceCriteria": [
-        "Add a simple backtest utility over stored recommendation history",
-        "Report basic metrics such as win rate, average return, and drawdown proxy",
-        "Keep the implementation explicitly labeled as MVP-level",
-        "Surface the result in API output or a simple report file"
-      ],
-      "priority": 14,
-      "passes": true,
-      "notes": "Recommendation records now persist entry price and market timestamp, and an MVP backtest summary endpoint reports sample size, win rate, average return, and drawdown proxy with clear caveats."
-    },
-    {
-      "id": "US-015",
-      "title": "Add benchmark and evaluation harness",
-      "description": "As a system builder, I want a repeatable benchmark workflow so that the quality of answers and recommendations can be demonstrated quantitatively.",
-      "acceptanceCriteria": [
-        "Add a small benchmark dataset or fixture set",
-        "Add a script or endpoint to run benchmark evaluation",
-        "Score answer quality and recommendation quality separately",
-        "Save benchmark results for later comparison"
-      ],
-      "priority": 15,
-      "passes": true,
-      "notes": "A benchmark fixture set, benchmark runner endpoint, result file output, and evidence coverage scoring now provide a repeatable evaluation workflow for answer and recommendation quality demonstration."
-    },
-    {
-      "id": "US-016",
-      "title": "Add interview demo mode and docs",
-      "description": "As a presenter, I want a clear demo path so that I can show the project in an interview without explaining everything manually.",
-      "acceptanceCriteria": [
-        "Add a demo walkthrough section in documentation",
-        "Add one or more recommended demo prompts",
-        "Explain the architecture in a concise diagram-like section",
-        "Make it easy to show the difference between heuristic fallback and true tool calling"
-      ],
-      "priority": 16,
-      "passes": true,
-      "notes": "README now includes an interview demo guide, recommended prompts, a concise architecture summary, and instructions for showing benchmark and backtest outputs alongside the trace UI."
+      "priority": 29,
+      "passes": false,
+      "notes": "Final story for this durable runtime slice."
     }
   ]
 }
