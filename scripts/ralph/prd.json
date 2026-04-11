@@ -45,8 +45,8 @@
         "Typecheck passes"
       ],
       "priority": 26,
-      "passes": false,
-      "notes": "This story depends on US-025 persistence."
+      "passes": true,
+      "notes": "GET /api/runs/{run_id} now returns the persisted AgentRunRecord directly from the local run store, including run metadata and ordered steps, and returns 404 for missing runs."
     },
     {
       "id": "US-027",

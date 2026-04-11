@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.models.schemas import AgentTraceRecord, AskRequest, AskResponse
+from app.models.schemas import AgentRunRecord, AgentTraceRecord, AskRequest, AskResponse
 from app.services.container import build_container
 from app.services.stock_tools import StockToolExecutor
 
@@ -49,6 +49,14 @@ async def latest_trace(symbol: str = Query(...), question: str | None = Query(de
     record = container.agent_memory.get_latest(symbol=symbol, question=question)
     if record is None:
         raise HTTPException(status_code=404, detail="Trace not found")
+    return record
+
+
+@app.get("/api/runs/{run_id}", response_model=AgentRunRecord)
+async def get_run(run_id: str) -> AgentRunRecord:
+    record = container.agent_run_store.get_run(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
     return record
 
 
