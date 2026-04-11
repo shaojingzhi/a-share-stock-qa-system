@@ -57,29 +57,6 @@ Open `http://127.0.0.1:8000` in your browser.
 - `app/templates/index.html` web page template
 - `app/static/` frontend scripts and styles
 
-## Interview Demo Guide
-
-### Suggested Demo Flow
-
-1. Show a normal stock QA response with structured sections
-2. Expand the `Agent Trace` panel and explain plan, tool calls, observations, and reflection
-3. Demonstrate a news- or announcement-driven question to show multi-tool coordination
-4. Demonstrate `/api/backtest/summary` and `/api/benchmark/run` to show result validation beyond answer generation
-
-### Suggested Demo Prompts
-
-- `请结合基本面、技术面和买卖点，给出推荐。`
-- `请结合新闻和风险给出分析。`
-- `请结合公告和风险给出分析。`
-- `请先帮我筛选一个股票池，再给建议。`
-
-### Architecture Summary
-
-- `LLM / Heuristic Runner`: prefer tool calling when a model is configured, otherwise fall back to the heuristic agent runner
-- `Tools`: stock snapshot, fundamentals, technicals, news, announcements, screener, and evidence retrieval
-- `Trace`: structured records for mode, intent, plan, tool calls, observations, and reflection
-- `Evaluation`: answer quality, recommendation quality, benchmark summary, and MVP backtest summary
-
 ## Benchmark and Backtest
 
 - Run benchmark: `POST /api/benchmark/run`
