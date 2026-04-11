@@ -5,6 +5,7 @@ from app.models.schemas import AskRequest, AskResponse, BuySellSignal, Recommend
 from app.services.agent_executor import AgentExecutor
 from app.services.agent_memory import AgentMemoryService
 from app.services.agent_planner import AgentPlanner
+from app.services.agent_state import AgentStateMachine
 from app.services.data_provider import AkshareStockDataProvider
 from app.services.evaluation import EvaluationService
 from app.services.knowledge_base import KnowledgeBaseService
@@ -38,74 +39,103 @@ class StockQAService:
         self.agent_planner = agent_planner
         self.llm_client = LLMClient(settings.llm_api_key, settings.llm_base_url, settings.llm_model)
 
-    async def answer(self, payload: AskRequest, *, persist_side_effects: bool = True) -> AskResponse:
-        plan = self.agent_planner.create_plan(payload)
-        execution = await self.agent_executor.execute(payload, plan, self.llm_client)
-        snapshot = execution.snapshot
-        fundamental_summary = execution.fundamental_summary
-        technical_summary = execution.technical_summary
-        evidence = execution.evidence
-        recommendation = self._build_recommendation(snapshot)
-        signals = self._build_signals(snapshot, recommendation)
-        if execution.final_answer is not None:
-            answer = execution.final_answer
-        else:
-            answer = await self._build_answer(
-                payload,
-                snapshot.company_name,
-                fundamental_summary,
-                technical_summary,
-                evidence,
-                recommendation,
-                signals,
-            )
-        trace_payload = {
-            "mode": execution.mode,
-            "intent": execution.intent,
-            "plan": execution.plan,
-            "expected_tools": execution.expected_tools,
-            "tool_calls": [
-                {
-                    "name": item["tool"],
-                    "arguments": item.get("arguments", {}),
-                    "status": "completed",
-                    "summary": f"执行器调用了 {item['tool']}",
-                }
-                for item in execution.tool_trace
-            ],
-            "observations": execution.observations,
-            "reflection": execution.reflection,
-        }
-
-        evaluation = self.evaluation_service.score(payload.question, answer, len(evidence), recommendation)
-        response = AskResponse(
-            symbol=payload.symbol,
-            company_name=snapshot.company_name,
-            answer=answer,
-            recommendation=recommendation,
-            signals=signals,
-            evidence=evidence,
-            evaluation=evaluation,
-        )
-        if persist_side_effects:
-            try:
-                self.recommendation_store.persist(
-                    payload.question,
-                    response,
-                    entry_price=float(snapshot.price),
-                    market_timestamp=str(snapshot.timestamp),
-                )
-            except (OSError, ValueError):
-                pass
-            try:
-                self.agent_memory.persist(
+    async def answer(self, payload: AskRequest, *, persist_side_effects: bool = True, persist_trace: bool = True, trace_memory_path: str | None = None) -> AskResponse:
+        state_machine = AgentStateMachine()
+        trace_payload: dict = {"mode": "unknown", "intent": "unknown", "plan": [], "expected_tools": []}
+        try:
+            state_machine.transition("planned", "接收请求并生成 planner 输出。")
+            plan = self.agent_planner.create_plan(payload)
+            state_machine.transition("executing", "进入 executor 执行阶段。")
+            execution = await self.agent_executor.execute(payload, plan, self.llm_client)
+            snapshot = execution.snapshot
+            fundamental_summary = execution.fundamental_summary
+            technical_summary = execution.technical_summary
+            evidence = execution.evidence
+            recommendation = self._build_recommendation(snapshot)
+            signals = self._build_signals(snapshot, recommendation)
+            if execution.final_answer is not None:
+                answer = execution.final_answer
+            else:
+                answer = await self._build_answer(
                     payload,
-                    trace_payload,
-                    response,
+                    snapshot.company_name,
+                    fundamental_summary,
+                    technical_summary,
+                    evidence,
+                    recommendation,
+                    signals,
                 )
-            except OSError:
-                pass
-        return response
+            state_machine.transition("evaluating", "进入回答质量与推荐质量评估阶段。")
+            trace_payload = {
+                "mode": execution.mode,
+                "intent": execution.intent,
+                "plan": execution.plan,
+                "expected_tools": execution.expected_tools,
+                "tool_calls": [
+                    {
+                        "name": item["tool"],
+                        "arguments": item.get("arguments", {}),
+                        "status": "completed",
+                        "summary": f"执行器调用了 {item['tool']}",
+                    }
+                    for item in execution.tool_trace
+                ],
+                "observations": execution.observations,
+                "evaluator_decisions": execution.evaluator_decisions,
+                "reflection": execution.reflection,
+            }
+
+            evaluation = self.evaluation_service.score(payload.question, answer, len(evidence), recommendation)
+            response = AskResponse(
+                symbol=payload.symbol,
+                company_name=snapshot.company_name,
+                answer=answer,
+                recommendation=recommendation,
+                signals=signals,
+                evidence=evidence,
+                evaluation=evaluation,
+            )
+            state_machine.transition("completed", "请求已完成，结果可返回。")
+            trace_payload.update(
+                {
+                    "state_transitions": [item.model_dump() for item in state_machine.transitions],
+                    "final_state": state_machine.final_state,
+                    "failure_reason": state_machine.failure_reason,
+                }
+            )
+            if persist_side_effects:
+                try:
+                    self.recommendation_store.persist(
+                        payload.question,
+                        response,
+                        entry_price=float(snapshot.price),
+                        market_timestamp=str(snapshot.timestamp),
+                    )
+                except (OSError, ValueError):
+                    pass
+            if persist_trace:
+                try:
+                    memory_service = self.agent_memory if trace_memory_path is None else AgentMemoryService(trace_memory_path)
+                    memory_service.persist(payload, trace_payload, response)
+                except OSError:
+                    pass
+            return response
+        except Exception as exc:
+            state_machine.fail(str(exc))
+            trace_payload.update(
+                {
+                    "state_transitions": [item.model_dump() for item in state_machine.transitions],
+                    "final_state": state_machine.final_state,
+                    "failure_reason": state_machine.failure_reason,
+                }
+            )
+            if persist_trace:
+                try:
+                    memory_service = self.agent_memory if trace_memory_path is None else AgentMemoryService(trace_memory_path)
+                    memory_service.persist_failure(payload, trace_payload, str(exc))
+                except OSError:
+                    pass
+            raise
 
     async def _build_answer(
         self,

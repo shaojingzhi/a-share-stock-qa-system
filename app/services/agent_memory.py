@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from app.models.schemas import AgentObservation, AgentToolCall, AgentTraceRecord, AskRequest, AskResponse
+from app.models.schemas import AgentEvaluatorDecision, AgentObservation, AgentStateTransition, AgentToolCall, AgentTraceRecord, AskRequest, AskResponse
 
 
 class AgentMemoryService:
@@ -24,10 +24,38 @@ class AgentMemoryService:
             expected_tools=[str(item) for item in trace.get("expected_tools", [])],
             tool_calls=self._build_tool_calls(trace.get("tool_calls", [])),
             observations=self._build_observations(trace.get("observations", [])),
+            evaluator_decisions=self._build_evaluator_decisions(trace.get("evaluator_decisions", [])),
+            state_transitions=self._build_state_transitions(trace.get("state_transitions", [])),
+            final_state=str(trace.get("final_state", "completed")),
+            failure_reason=trace.get("failure_reason"),
             reflection=[str(item) for item in trace.get("reflection", [])],
             recommendation=response.recommendation.action,
             confidence=response.recommendation.confidence,
             evidence_sources=[item.source for item in response.evidence],
+        )
+        with self.memory_path.open("a", encoding="utf-8") as handle:
+            handle.write(record.model_dump_json(ensure_ascii=False) + "\n")
+
+    def persist_failure(self, payload: AskRequest, trace: dict[str, Any], reason: str) -> None:
+        self.memory_path.parent.mkdir(parents=True, exist_ok=True)
+        record = AgentTraceRecord(
+            recorded_at=datetime.now(timezone.utc).isoformat(),
+            symbol=payload.symbol,
+            question=payload.question,
+            mode=str(trace.get("mode", "failed")),
+            intent=str(trace.get("intent", "unknown")),
+            plan=[str(item) for item in trace.get("plan", [])],
+            expected_tools=[str(item) for item in trace.get("expected_tools", [])],
+            tool_calls=self._build_tool_calls(trace.get("tool_calls", [])),
+            observations=self._build_observations(trace.get("observations", [])),
+            evaluator_decisions=self._build_evaluator_decisions(trace.get("evaluator_decisions", [])),
+            state_transitions=self._build_state_transitions(trace.get("state_transitions", [])),
+            final_state="failed",
+            failure_reason=reason,
+            reflection=[str(item) for item in trace.get("reflection", [])],
+            recommendation="unknown",
+            confidence=0.0,
+            evidence_sources=[],
         )
         with self.memory_path.open("a", encoding="utf-8") as handle:
             handle.write(record.model_dump_json(ensure_ascii=False) + "\n")
@@ -42,8 +70,12 @@ class AgentMemoryService:
                 continue
             try:
                 payload = json.loads(line)
-                if isinstance(payload, dict) and "expected_tools" not in payload:
-                    payload["expected_tools"] = []
+                if isinstance(payload, dict):
+                    payload.setdefault("expected_tools", [])
+                    payload.setdefault("evaluator_decisions", [])
+                    payload.setdefault("state_transitions", [])
+                    payload.setdefault("final_state", "completed")
+                    payload.setdefault("failure_reason", None)
                 record = AgentTraceRecord.model_validate(payload)
             except Exception:
                 continue
@@ -96,3 +128,31 @@ class AgentMemoryService:
                 )
             )
         return observations
+
+    @staticmethod
+    def _build_evaluator_decisions(raw_decisions: Any) -> list[AgentEvaluatorDecision]:
+        if not isinstance(raw_decisions, list):
+            return []
+        decisions: list[AgentEvaluatorDecision] = []
+        for item in raw_decisions:
+            if not isinstance(item, dict):
+                continue
+            try:
+                decisions.append(AgentEvaluatorDecision.model_validate(item))
+            except Exception:
+                continue
+        return decisions
+
+    @staticmethod
+    def _build_state_transitions(raw_transitions: Any) -> list[AgentStateTransition]:
+        if not isinstance(raw_transitions, list):
+            return []
+        transitions: list[AgentStateTransition] = []
+        for item in raw_transitions:
+            if not isinstance(item, dict):
+                continue
+            try:
+                transitions.append(AgentStateTransition.model_validate(item))
+            except Exception:
+                continue
+        return transitions

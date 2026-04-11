@@ -57,12 +57,71 @@ Open `http://127.0.0.1:8000` in your browser.
 - `app/templates/index.html` web page template
 - `app/static/` frontend scripts and styles
 
+## Agent Architecture Layers
+
+### Planner
+
+- `app/services/agent_planner.py`
+- Input: user request `symbol + question`
+- Output: `intent`, ordered `plan steps`, and `expected_tools`
+- Responsibility: decompose the task and classify execution intent without running tools directly
+
+### Executor
+
+- `app/services/agent_executor.py`
+- Input: planner output, request context, and the LLM client
+- Output: execution result, `tool_trace`, `observations`, and optional `final_answer`
+- Responsibility: run either the heuristic or tool-calling path, collect tool results, build observations, and perform bounded retry
+
+### Evaluator
+
+- `app/services/agent_evaluator.py`
+- Input: question, evidence set, and phase context
+- Output: structured `evaluator_decisions`
+- Responsibility: decide whether evidence is sufficient, whether retry is needed, and whether retry output is better than the current result
+
+### Task State
+
+- `app/services/agent_state.py`
+- Current request-scoped states: `planned`, `executing`, `evaluating`, `completed`, `failed`
+- Responsibility: track runtime state transitions and failure reasons for a single ask request
+
+## Execution Path Mapping
+
+### Heuristic Fallback Path
+
+- Without a configured LLM, the system enters the `planner` first, then lets the `executor` invoke the current heuristic runner as the local execution path
+- The heuristic runner handles local summaries and retrieval, and in the current implementation it still reuses planner-derived context for fallback execution
+- The evaluator decides whether the evidence is sufficient and whether one extra retrieval pass is needed
+
+### Tool Calling Path
+
+- With a configured LLM, the system follows `planner -> executor(tool calling) -> evaluator -> answer`
+- The planner provides `expected_tools`
+- The executor performs model-driven tool calls and collects `tool_calls` plus `observations`
+- The evaluator decides whether first-pass evidence is sufficient, whether to retry, and whether to keep the first-pass or retry result
+
+## Trace and Architecture Fields
+
+- `/api/trace/latest` currently exposes:
+  - `intent`
+  - `plan`
+  - `expected_tools`
+  - `tool_calls`
+  - `observations`
+  - `evaluator_decisions`
+  - `state_transitions`
+  - `final_state`
+  - `failure_reason`
+- These fields describe runtime behavior and do not change the existing `/api/ask` response contract
+
 ## Benchmark and Backtest
 
 - Run benchmark: `POST /api/benchmark/run`
 - View backtest summary: `GET /api/backtest/summary`
 - The benchmark reads `BENCHMARK_FIXTURE_PATH` and writes results to `BENCHMARK_RESULTS_PATH`
 - The benchmark now includes evidence coverage as an explicit evaluation dimension in addition to answer relevance and groundedness
+- The benchmark also reads architecture-aware trace metadata such as `trace_mode`, `trace_final_state`, and planner/executor/evaluator counts
 
 ## Notes
 
@@ -70,6 +129,7 @@ Open `http://127.0.0.1:8000` in your browser.
 - Evidence snippets are persisted to the local Chroma directory defined by `VECTOR_STORE_PATH`, then retrieved by stock symbol with source, relevance, and timestamp metadata
 - QA results are appended as JSON Lines to `RECOMMENDATION_STORE_PATH`, recording the stock symbol, recommendation action, confidence, and evaluation metrics for future backtesting
 - Agent traces are appended to `AGENT_MEMORY_PATH` as structured records, including detected intent, internal plan, tool calls, observations, and reflection notes
+- Benchmark runs use a separate `BENCHMARK_TRACE_PATH` so evaluation traces do not overwrite normal runtime traces
 - `ALLOW_MOCK_DATA=true` is intended for local development only and falls back to demo data only when `AkShare` is unavailable; it does not hide real market API failures
 - If no real LLM is configured, the system falls back to rule-based analysis for local development
 - The current evaluation module uses MVP-level heuristics and returns metric breakdowns that can be rendered directly in both the API and UI; it can later be extended with `RAGAS` and backtesting frameworks

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.models.schemas import AskRequest, EvidenceItem
+from app.models.schemas import AgentEvaluatorDecision, AskRequest, EvidenceItem
+from app.services.agent_evaluator import AgentEvaluator
 from app.services.agent_planner import AgentPlan
 from app.services.agent_runner import AgentRunner
 from app.services.data_provider import StockSnapshot
@@ -23,14 +24,16 @@ class AgentExecutionResult:
     final_answer: str | None
     tool_trace: list[dict]
     observations: list[dict[str, str]]
+    evaluator_decisions: list[dict]
     reflection: list[str]
 
 
 class AgentExecutor:
-    def __init__(self, agent_runner: AgentRunner, data_provider, knowledge_base) -> None:
+    def __init__(self, agent_runner: AgentRunner, data_provider, knowledge_base, evaluator: AgentEvaluator) -> None:
         self.agent_runner = agent_runner
         self.data_provider = data_provider
         self.knowledge_base = knowledge_base
+        self.evaluator = evaluator
 
     async def execute(self, payload: AskRequest, plan: AgentPlan, llm_client: LLMClient) -> AgentExecutionResult:
         if llm_client.is_configured():
@@ -59,6 +62,7 @@ class AgentExecutor:
             final_answer=None,
             tool_trace=[],
             observations=observations,
+            evaluator_decisions=run.evaluator_decisions,
             reflection=run.reflection,
         )
 
@@ -89,21 +93,38 @@ class AgentExecutor:
             screener_count = sum(1 for item in evidence if str(item.source).startswith("screener-"))
             observations.append({"kind": "screener", "summary": f"筛选工具返回了 {screener_count} 条候选股票证据"})
 
-        if self._needs_more_evidence(payload.question, evidence):
+        first_decision = self.evaluator.assess_evidence(payload.question, evidence, phase="executor-initial", intent=plan.intent)
+        evaluator_decisions = [first_decision.model_dump()]
+        if first_decision.should_retry:
             reflection.append("首轮工具调用证据不足，已执行一次有界重试。")
             retry_response = await self._invoke_tool_calling_round(stock_tools, payload, plan.expected_tools, llm_client, retry=True)
             if retry_response is not None and retry_response.get("content") and retry_response.get("trace"):
                 retry_evidence = self._resolve_tool_calling_evidence(payload, retry_response["trace"], stock_tools)
-                retry_is_better = self._is_better_evidence(payload.question, current=evidence, candidate=retry_evidence)
+                retry_decision = self.evaluator.assess_evidence(payload.question, retry_evidence, phase="executor-retry", intent=plan.intent)
+                evaluator_decisions.append(retry_decision.model_dump())
+                comparison = self.evaluator.compare_evidence(payload.question, current=evidence, candidate=retry_evidence, intent=plan.intent)
+                selected_evidence = retry_evidence if comparison.use_candidate else evidence
+                evaluator_decisions.append(
+                    AgentEvaluatorDecision(
+                        phase="executor-selection",
+                        evidence_sufficient=not first_decision.should_retry if not comparison.use_candidate else not retry_decision.should_retry,
+                        should_retry=False,
+                        evidence_count=len(selected_evidence),
+                        top_relevance=round(max((item.relevance for item in selected_evidence), default=0.0), 2),
+                        reason=comparison.reason,
+                        selected_result="candidate" if comparison.use_candidate else "current",
+                    ).model_dump()
+                )
                 merged_trace = tool_response["trace"] + retry_response["trace"]
                 tool_response = {"content": tool_response["content"], "trace": merged_trace}
-                if retry_is_better:
+                if comparison.use_candidate:
                     tool_response = {"content": retry_response["content"], "trace": merged_trace}
                     evidence = retry_evidence
                 observations.append({"kind": "retry", "summary": f"重试后拿到 {len(retry_evidence)} 条证据"})
-                if retry_is_better and not self._needs_more_evidence(payload.question, retry_evidence):
+                observations.append({"kind": "evaluator", "summary": comparison.reason})
+                if comparison.use_candidate and retry_decision.evidence_sufficient:
                     reflection.append("重试后的证据已满足当前回答要求。")
-                elif retry_is_better:
+                elif comparison.use_candidate:
                     reflection.append("重试结果优于首轮，但证据仍有限，已保留重试后的最佳结果。")
                 else:
                     reflection.append("重试未优于首轮结果，已保留首轮最佳结果。")
@@ -112,6 +133,7 @@ class AgentExecutor:
                 reflection.append("重试失败，已安全回退到首轮结果。")
         else:
             reflection.append("首轮工具调用证据充足，无需重试。")
+            observations.append({"kind": "evaluator", "summary": first_decision.reason})
 
         return AgentExecutionResult(
             mode="llm-tool-calling",
@@ -125,6 +147,7 @@ class AgentExecutor:
             final_answer=tool_response["content"],
             tool_trace=tool_response.get("trace", []),
             observations=observations,
+            evaluator_decisions=evaluator_decisions,
             reflection=reflection,
         )
 
@@ -193,38 +216,6 @@ class AgentExecutor:
             evidence.extend(self._build_screener_evidence(screener_items))
 
         return evidence[:6]
-
-    @staticmethod
-    def _needs_more_evidence(question: str, evidence: list[EvidenceItem]) -> bool:
-        if len(evidence) < 2:
-            return True
-        top_relevance = max((item.relevance for item in evidence), default=0.0)
-        if top_relevance < 0.6:
-            return True
-        sources = {item.source for item in evidence}
-        asks_fundamental = any(keyword in question for keyword in ["基本面", "财务", "估值", "盈利"])
-        asks_technical = any(keyword in question for keyword in ["技术面", "均线", "RSI", "rsi", "趋势"])
-        asks_trading = any(keyword in question for keyword in ["买", "卖", "买点", "卖点", "仓位", "推荐", "交易"])
-        if (asks_fundamental or asks_trading) and "fundamental-summary" not in sources:
-            return True
-        if (asks_technical or asks_trading) and "technical-summary" not in sources:
-            return True
-        return False
-
-    def _is_better_evidence(self, question: str, current: list[EvidenceItem], candidate: list[EvidenceItem]) -> bool:
-        current_missing = self._needs_more_evidence(question, current)
-        candidate_missing = self._needs_more_evidence(question, candidate)
-        if current_missing and not candidate_missing:
-            return True
-        if not current_missing and candidate_missing:
-            return False
-        current_relevance = max((item.relevance for item in current), default=0.0)
-        candidate_relevance = max((item.relevance for item in candidate), default=0.0)
-        if candidate_relevance > current_relevance:
-            return True
-        if candidate_relevance < current_relevance:
-            return False
-        return len(candidate) >= len(current)
 
     def _build_news_evidence(self, news_items: list[dict[str, str]]) -> list[EvidenceItem]:
         from app.models.schemas import EvidenceItem

@@ -31,6 +31,7 @@ class Settings:
     agent_memory_path: str = os.getenv("AGENT_MEMORY_PATH", "./.memory/agent-runs.jsonl")
     benchmark_fixture_path: str = os.getenv("BENCHMARK_FIXTURE_PATH", "./data/benchmarks/agent_benchmark.json")
     benchmark_results_path: str = os.getenv("BENCHMARK_RESULTS_PATH", "./data/benchmarks/latest-results.json")
+    benchmark_trace_path: str = os.getenv("BENCHMARK_TRACE_PATH", "./data/benchmarks/benchmark-trace.jsonl")
     allow_mock_data: bool = False
 
 

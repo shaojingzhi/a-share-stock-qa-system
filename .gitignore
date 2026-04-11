@@ -7,6 +7,7 @@ data/chroma/
 data/chroma-test/
 data/recommendations.jsonl
 data/benchmarks/latest-results.json
+data/benchmarks/benchmark-trace.jsonl
 .memory/
 .memory/agent-runs.jsonl
 .local-interview/

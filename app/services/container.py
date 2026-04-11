@@ -4,6 +4,7 @@ from app.core.config import Settings, settings
 from app.services.backtest_service import BacktestService
 from app.services.benchmark_service import BenchmarkService
 from app.services.agent_executor import AgentExecutor
+from app.services.agent_evaluator import AgentEvaluator
 from app.services.agent_memory import AgentMemoryService
 from app.services.agent_planner import AgentPlanner
 from app.services.agent_runner import AgentRunner
@@ -32,13 +33,14 @@ def build_container() -> AppContainer:
     data_provider = AkshareStockDataProvider(allow_mock_data=settings.allow_mock_data)
     knowledge_base = KnowledgeBaseService(settings.vector_store_path)
     agent_planner = AgentPlanner()
-    agent_runner = AgentRunner(data_provider, knowledge_base, agent_planner)
-    agent_executor = AgentExecutor(agent_runner, data_provider, knowledge_base)
+    agent_evaluator = AgentEvaluator()
+    agent_runner = AgentRunner(data_provider, knowledge_base, agent_planner, agent_evaluator)
+    agent_executor = AgentExecutor(agent_runner, data_provider, knowledge_base, agent_evaluator)
     evaluation_service = EvaluationService()
     recommendation_store = RecommendationStoreService(settings.recommendation_store_path)
     agent_memory = AgentMemoryService(settings.agent_memory_path)
     backtest_service = BacktestService(settings.recommendation_store_path, data_provider)
-    benchmark_service = BenchmarkService(settings.benchmark_fixture_path, settings.benchmark_results_path)
+    benchmark_service = BenchmarkService(settings.benchmark_fixture_path, settings.benchmark_results_path, settings.benchmark_trace_path)
     qa_service = StockQAService(settings, data_provider, knowledge_base, evaluation_service, recommendation_store, agent_executor, agent_memory, agent_planner)
     return AppContainer(
         settings=settings,

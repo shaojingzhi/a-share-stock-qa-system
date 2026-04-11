@@ -57,12 +57,71 @@ uvicorn app.main:app --reload
 - `app/templates/index.html` Web 页面
 - `app/static/` 前端脚本与样式
 
+## Agent 架构分层
+
+### Planner
+
+- `app/services/agent_planner.py`
+- 输入：用户请求 `symbol + question`
+- 输出：`intent`、有序 `plan steps`、`expected_tools`
+- 责任：只负责任务拆解与执行意图判断，不直接运行工具
+
+### Executor
+
+- `app/services/agent_executor.py`
+- 输入：planner 输出、请求上下文、LLM 客户端
+- 输出：执行结果、`tool_trace`、`observations`、`final_answer`
+- 责任：负责运行 heuristic 或 tool-calling 路径、收集工具执行结果、组织 observation，并执行有界重试
+
+### Evaluator
+
+- `app/services/agent_evaluator.py`
+- 输入：问题、证据集合、当前阶段信息
+- 输出：结构化 `evaluator_decisions`
+- 责任：判断证据是否充分、是否需要重试、以及重试结果是否优于首轮结果
+
+### Task State
+
+- `app/services/agent_state.py`
+- 当前支持的请求级状态：`planned`、`executing`、`evaluating`、`completed`、`failed`
+- 责任：记录一次 ask 请求在运行过程中的状态流和失败原因
+
+## 执行路径映射
+
+### Heuristic Fallback Path
+
+- 未配置可用 LLM 时，系统先进入 `planner`，随后由 `executor` 调用当前的 heuristic runner 作为本地执行路径
+- heuristic runner 负责本地摘要与检索，并在当前实现中复用 planner 结果生成 fallback 执行上下文
+- evaluator 负责判断证据是否足够，以及是否要补一次检索
+
+### Tool Calling Path
+
+- 配置可用 LLM 时，系统走 `planner -> executor(tool calling) -> evaluator -> answer`
+- planner 提供 `expected_tools`
+- executor 运行模型驱动的工具调用，并收集 `tool_calls` 与 `observations`
+- evaluator 负责首轮证据检查、重试决策和“保留首轮还是采用重试结果”的判断
+
+## Trace 与架构字段
+
+- `/api/trace/latest` 当前会暴露：
+  - `intent`
+  - `plan`
+  - `expected_tools`
+  - `tool_calls`
+  - `observations`
+  - `evaluator_decisions`
+  - `state_transitions`
+  - `final_state`
+  - `failure_reason`
+- 这些字段用于描述 runtime 过程，不改变现有 `/api/ask` 返回结构
+
 ## Benchmark 与回测
 
 - 运行 benchmark：`POST /api/benchmark/run`
 - 查看回测汇总：`GET /api/backtest/summary`
 - benchmark 会读取 `BENCHMARK_FIXTURE_PATH`，并把结果写入 `BENCHMARK_RESULTS_PATH`
 - 当前 benchmark 已把证据覆盖度纳入评估，作为 answer relevance / groundedness 之外的补充维度
+- 当前 benchmark 还会读取架构层 trace 元数据，包括 `trace_mode`、`trace_final_state`、planner / executor / evaluator 计数
 
 ## 说明
 
@@ -70,6 +129,7 @@ uvicorn app.main:app --reload
 - 证据片段会持久化到 `VECTOR_STORE_PATH` 指定的本地 Chroma 目录，并按股票代码检索返回来源、相关度与时间戳
 - 问答结果会以 JSON Lines 追加写入 `RECOMMENDATION_STORE_PATH`，记录股票代码、推荐动作、置信度和评估指标，后续可以据此补充收益标签与回测结果
 - agent 运行痕迹会写入 `AGENT_MEMORY_PATH`，采用结构化 trace 记录问题意图、内部计划、工具调用、观察结果和反思结论
+- benchmark 使用独立的 `BENCHMARK_TRACE_PATH` 保存评测 trace，不污染正常运行 trace
 - `ALLOW_MOCK_DATA=true` 仅用于本地开发且仅在 `AkShare` 不可用时回退演示数据，不会掩盖真实行情接口失败
 - 如果未配置真实 LLM，会自动退化为规则式分析回答，便于本地开发
 - 当前评估模块为 MVP 启发式实现，会返回可直接渲染到 API 和 UI 的分项评分说明，后续可继续接入 `RAGAS` 与回测框架

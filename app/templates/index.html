@@ -70,25 +70,44 @@
           </div>
           <p id="traceSummary" class="trace-summary">分析完成后显示 mode、intent 与最新反思。</p>
           <div id="tracePanel" class="trace-panel hidden">
+            <div class="trace-layout">
+              <div class="trace-rail">
+                <div class="trace-rail-item"><span class="trace-dot trace-dot-state"></span><div><strong>Request State</strong><small id="traceFinalState">-</small></div></div>
+                <div class="trace-rail-item"><span class="trace-dot trace-dot-planner"></span><div><strong>Planner</strong><small>intent / plan / expected tools</small></div></div>
+                <div class="trace-rail-item"><span class="trace-dot trace-dot-executor"></span><div><strong>Executor</strong><small>tool calls / observations</small></div></div>
+                <div class="trace-rail-item"><span class="trace-dot trace-dot-evaluator"></span><div><strong>Evaluator</strong><small>evidence decisions</small></div></div>
+                <div class="trace-rail-item"><span class="trace-dot trace-dot-reflection"></span><div><strong>Reflection</strong><small>retry / final notes</small></div></div>
+              </div>
+              <div class="trace-content">
             <div class="trace-meta">
               <div class="trace-pill"><span>Mode</span><strong id="traceMode">-</strong></div>
               <div class="trace-pill"><span>Intent</span><strong id="traceIntent">-</strong></div>
             </div>
             <div class="trace-section">
-              <h3>Plan</h3>
+              <h3>Request State</h3>
+              <div id="traceStates" class="trace-list"></div>
+              <p id="traceFailure" class="trace-failure hidden"></p>
+            </div>
+            <div class="trace-section">
+              <h3>Planner</h3>
               <ul id="tracePlan"></ul>
+              <div id="traceExpectedTools" class="trace-inline-list"></div>
             </div>
             <div class="trace-section">
-              <h3>Tool Calls</h3>
+              <h3>Executor</h3>
               <div id="traceTools" class="trace-list"></div>
+              <h4 class="trace-subtitle">Observations</h4>
+              <ul id="traceObservations"></ul>
             </div>
             <div class="trace-section">
-              <h3>Observations</h3>
-              <ul id="traceObservations"></ul>
+              <h3>Evaluator</h3>
+              <div id="traceEvaluator" class="trace-list"></div>
             </div>
             <div class="trace-section">
               <h3>Reflection</h3>
               <ul id="traceReflection"></ul>
+            </div>
+              </div>
             </div>
           </div>
         </article>
