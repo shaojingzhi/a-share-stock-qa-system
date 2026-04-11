@@ -57,29 +57,6 @@ uvicorn app.main:app --reload
 - `app/templates/index.html` Web 页面
 - `app/static/` 前端脚本与样式
 
-## 面试 Demo 指南
-
-### 推荐演示路径
-
-1. 先展示普通问答结果和结构化回答
-2. 再展开 `Agent Trace` 面板，说明 plan、tool calls、observations、reflection
-3. 演示有新闻或公告的问题，体现多工具协同
-4. 演示 `/api/backtest/summary` 和 `/api/benchmark/run`，说明项目不只生成答案，还会做结果验证
-
-### 推荐演示问题
-
-- `请结合基本面、技术面和买卖点，给出推荐。`
-- `请结合新闻和风险给出分析。`
-- `请结合公告和风险给出分析。`
-- `请先帮我筛选一个股票池，再给建议。`
-
-### 架构说明
-
-- `LLM / Heuristic Runner`：有模型时优先走 tool calling，无模型时回退到启发式 agent runner
-- `Tools`：股票快照、基本面、技术面、新闻、公告、筛选、证据检索
-- `Trace`：结构化记录 mode、intent、plan、tool calls、observations、reflection
-- `Evaluation`：回答质量、推荐质量、benchmark 汇总、MVP 回测汇总
-
 ## Benchmark 与回测
 
 - 运行 benchmark：`POST /api/benchmark/run`
