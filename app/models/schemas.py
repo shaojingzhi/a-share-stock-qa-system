@@ -63,6 +63,7 @@ class AgentTraceRecord(BaseModel):
     mode: str
     intent: str
     plan: list[str]
+    expected_tools: list[str]
     tool_calls: list[AgentToolCall]
     observations: list[AgentObservation]
     reflection: list[str]

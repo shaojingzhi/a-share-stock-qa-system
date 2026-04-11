@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.core.config import Settings
 from app.models.schemas import AskRequest, AskResponse, BuySellSignal, Recommendation
 from app.services.agent_memory import AgentMemoryService
+from app.services.agent_planner import AgentPlanner
 from app.services.agent_runner import AgentRunner
 from app.services.data_provider import AkshareStockDataProvider
 from app.services.evaluation import EvaluationService
@@ -26,6 +27,7 @@ class StockQAService:
         recommendation_store: RecommendationStoreService,
         agent_runner: AgentRunner,
         agent_memory: AgentMemoryService,
+        agent_planner: AgentPlanner,
     ) -> None:
         self.settings = settings
         self.data_provider = data_provider
@@ -34,6 +36,7 @@ class StockQAService:
         self.recommendation_store = recommendation_store
         self.agent_runner = agent_runner
         self.agent_memory = agent_memory
+        self.agent_planner = agent_planner
         self.llm_client = LLMClient(settings.llm_api_key, settings.llm_base_url, settings.llm_model)
 
     async def answer(self, payload: AskRequest, *, persist_side_effects: bool = True) -> AskResponse:
@@ -59,16 +62,10 @@ class StockQAService:
                 "mode": "heuristic-agent-runner",
                 "intent": run.intent,
                 "plan": run.plan,
-                "tool_calls": [
-                    {
-                        "name": tool_name,
-                        "arguments": {"symbol": payload.symbol},
-                        "status": "completed",
-                        "summary": f"启发式流程使用了 {tool_name}",
-                    }
-                    for tool_name in run.tools
-                ],
+                "expected_tools": run.tools,
+                "tool_calls": [],
                 "observations": [
+                    {"kind": "planner", "summary": f"planner 产出 intent={run.intent}，预期工具={', '.join(run.tools)}"},
                     {"kind": "stock_snapshot", "summary": f"已获取 {snapshot.company_name} 的股票快照"},
                     {"kind": "evidence", "summary": f"本轮检索到 {len(evidence)} 条证据"},
                 ],
@@ -84,8 +81,9 @@ class StockQAService:
             signals = self._build_signals(snapshot, recommendation)
             trace_payload = {
                 "mode": "llm-tool-calling",
-                "intent": "model-driven",
-                "plan": ["模型自主决定调用工具", "收集工具结果", "生成最终回答"],
+                "intent": tool_call_result["intent"],
+                "plan": tool_call_result["plan"],
+                "expected_tools": tool_call_result["expected_tools"],
                 "tool_calls": [
                     {
                         "name": item["tool"],
@@ -133,11 +131,13 @@ class StockQAService:
         if not self.llm_client.is_configured():
             return None
 
+        plan_result = self.agent_planner.create_plan(payload)
         stock_tools = StockToolExecutor(self.data_provider, self.knowledge_base, request_symbol=payload.symbol)
 
         tool_response = await self._invoke_tool_calling_round(
             stock_tools,
             payload,
+            plan_result.expected_tools,
             retry=False,
         )
         if tool_response is None or not tool_response.get("content") or not tool_response.get("trace"):
@@ -149,6 +149,7 @@ class StockQAService:
         evidence = self._resolve_tool_calling_evidence(payload, tool_response["trace"], stock_tools)
         reflection = ["模型使用 tool calling 完成首轮分析。"]
         observations = [
+            {"kind": "planner", "summary": f"planner 产出 intent={plan_result.intent}，预期工具={', '.join(plan_result.expected_tools)}"},
             {"kind": "stock_snapshot", "summary": f"已获取 {snapshot.company_name} 的股票快照"},
             {"kind": "evidence", "summary": f"首轮工具调用返回 {len(evidence)} 条证据"},
         ]
@@ -167,6 +168,7 @@ class StockQAService:
             retry_response = await self._invoke_tool_calling_round(
                 stock_tools,
                 payload,
+                plan_result.expected_tools,
                 retry=True,
             )
             if retry_response is not None and retry_response.get("content") and retry_response.get("trace"):
@@ -197,6 +199,9 @@ class StockQAService:
             reflection.append("首轮工具调用证据充足，无需重试。")
 
         return {
+            "intent": plan_result.intent,
+            "plan": plan_result.steps,
+            "expected_tools": plan_result.expected_tools,
             "snapshot": snapshot,
             "fundamental_summary": fundamental_summary,
             "technical_summary": technical_summary,
@@ -211,6 +216,7 @@ class StockQAService:
         self,
         stock_tools: StockToolExecutor,
         payload: AskRequest,
+        expected_tools: list[str],
         *,
         retry: bool,
     ) -> dict | None:
@@ -218,6 +224,7 @@ class StockQAService:
             f"请分析股票 {payload.symbol}，回答问题：{payload.question}。"
             "必要时调用工具获取行情、基本面、技术面和证据，再给出最终结构化回答。"
         )
+        user_prompt += f"planner 建议优先考虑这些工具：{', '.join(expected_tools)}。"
         if any(keyword in payload.question for keyword in ["新闻", "消息", "催化", "热点", "风险"]):
             user_prompt += "如与消息面、催化剂或短期风险相关，请优先考虑调用 get_recent_news。"
         if any(keyword in payload.question for keyword in ["公告", "披露", "合同", "回购", "减持", "增持"]):

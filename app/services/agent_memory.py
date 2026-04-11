@@ -21,6 +21,7 @@ class AgentMemoryService:
             mode=str(trace.get("mode", "unknown")),
             intent=str(trace.get("intent", "unknown")),
             plan=[str(item) for item in trace.get("plan", [])],
+            expected_tools=[str(item) for item in trace.get("expected_tools", [])],
             tool_calls=self._build_tool_calls(trace.get("tool_calls", [])),
             observations=self._build_observations(trace.get("observations", [])),
             reflection=[str(item) for item in trace.get("reflection", [])],
@@ -41,6 +42,8 @@ class AgentMemoryService:
                 continue
             try:
                 payload = json.loads(line)
+                if isinstance(payload, dict) and "expected_tools" not in payload:
+                    payload["expected_tools"] = []
                 record = AgentTraceRecord.model_validate(payload)
             except Exception:
                 continue
