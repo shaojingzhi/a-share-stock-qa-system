@@ -59,7 +59,14 @@ async def backtest_summary() -> dict:
 
 @app.post("/api/benchmark/run")
 async def run_benchmark() -> dict:
-    return await container.benchmark_service.run(lambda payload: container.qa_service.answer(payload, persist_side_effects=False))
+    return await container.benchmark_service.run(
+        lambda payload: container.qa_service.answer(
+            payload,
+            persist_side_effects=False,
+            persist_trace=True,
+            trace_memory_path=container.settings.benchmark_trace_path,
+        )
+    )
 
 
 @app.get("/api/screener/demo")

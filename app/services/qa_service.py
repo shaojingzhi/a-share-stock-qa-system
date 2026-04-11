@@ -39,7 +39,7 @@ class StockQAService:
         self.agent_planner = agent_planner
         self.llm_client = LLMClient(settings.llm_api_key, settings.llm_base_url, settings.llm_model)
 
-    async def answer(self, payload: AskRequest, *, persist_side_effects: bool = True) -> AskResponse:
+    async def answer(self, payload: AskRequest, *, persist_side_effects: bool = True, persist_trace: bool = True, trace_memory_path: str | None = None) -> AskResponse:
         state_machine = AgentStateMachine()
         trace_payload: dict = {"mode": "unknown", "intent": "unknown", "plan": [], "expected_tools": []}
         try:
@@ -113,8 +113,10 @@ class StockQAService:
                     )
                 except (OSError, ValueError):
                     pass
+            if persist_trace:
                 try:
-                    self.agent_memory.persist(payload, trace_payload, response)
+                    memory_service = self.agent_memory if trace_memory_path is None else AgentMemoryService(trace_memory_path)
+                    memory_service.persist(payload, trace_payload, response)
                 except OSError:
                     pass
             return response
@@ -127,9 +129,10 @@ class StockQAService:
                     "failure_reason": state_machine.failure_reason,
                 }
             )
-            if persist_side_effects:
+            if persist_trace:
                 try:
-                    self.agent_memory.persist_failure(payload, trace_payload, str(exc))
+                    memory_service = self.agent_memory if trace_memory_path is None else AgentMemoryService(trace_memory_path)
+                    memory_service.persist_failure(payload, trace_payload, str(exc))
                 except OSError:
                     pass
             raise
