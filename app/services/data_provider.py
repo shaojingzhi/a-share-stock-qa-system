@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+import time
 from typing import Any, cast
 
 import pandas as pd
@@ -32,6 +33,9 @@ class StockSnapshot:
 class AkshareStockDataProvider:
     def __init__(self, allow_mock_data: bool = False) -> None:
         self.allow_mock_data = allow_mock_data
+        self._spot_cache: tuple[float, pd.DataFrame] | None = None
+        self._spot_cache_ttl_seconds = 15.0
+        self._spot_retry_attempts = 3
 
     def get_snapshot(self, symbol: str) -> StockSnapshot:
         if ak is None:
@@ -159,20 +163,101 @@ class AkshareStockDataProvider:
 
     def _get_spot_row(self, symbol: str) -> pd.Series:
         ak_client = cast(Any, ak)
-        try:
-            spot_df = ak_client.stock_zh_a_spot_em()
-        except Exception as exc:
-            raise RuntimeError("AkShare 行情接口调用失败，请稍后重试。") from exc
+        last_error: Exception | None = None
 
+        for _ in range(self._spot_retry_attempts):
+            try:
+                spot_df = self._get_cached_or_fetch_spot_df(ak_client)
+                row = self._extract_spot_row(spot_df, symbol)
+                if row is not None:
+                    return row
+                break
+            except Exception as exc:
+                last_error = exc
+                self._spot_cache = None
+                time.sleep(0.3)
+
+        fallback_row = self._get_single_symbol_spot_row(ak_client, symbol)
+        if fallback_row is not None:
+            return fallback_row
+
+        if isinstance(last_error, ValueError):
+            raise last_error
+        if last_error is not None:
+            raise RuntimeError("AkShare 行情接口调用失败，请稍后重试。") from last_error
+        raise RuntimeError("AkShare 行情接口调用失败，请稍后重试。")
+
+    def _get_cached_or_fetch_spot_df(self, ak_client: Any) -> pd.DataFrame:
+        now = time.monotonic()
+        if self._spot_cache is not None:
+            cached_at, cached_df = self._spot_cache
+            if now - cached_at <= self._spot_cache_ttl_seconds:
+                return cached_df
+
+        spot_df = ak_client.stock_zh_a_spot_em()
         if "代码" not in spot_df.columns:
             raise RuntimeError("AkShare 行情接口返回了无法识别的数据格式。")
+        normalized = spot_df.copy()
+        normalized["代码"] = normalized["代码"].astype(str).str.zfill(6)
+        self._spot_cache = (now, normalized)
+        return normalized
 
-        spot_df = spot_df.copy()
-        spot_df["代码"] = spot_df["代码"].astype(str).str.zfill(6)
+    @staticmethod
+    def _extract_spot_row(spot_df: pd.DataFrame, symbol: str) -> pd.Series | None:
         matches = spot_df.loc[spot_df["代码"] == symbol]
         if matches.empty:
-            raise ValueError(f"未找到股票代码: {symbol}")
+            return None
         return matches.iloc[0]
+
+    def _get_single_symbol_spot_row(self, ak_client: Any, symbol: str) -> pd.Series | None:
+        bid_ask_df = None
+        try:
+            bid_ask_df = ak_client.stock_bid_ask_em(symbol=symbol)
+        except Exception:
+            bid_ask_df = None
+
+        info_df = None
+        try:
+            info_df = ak_client.stock_individual_info_em(symbol=symbol)
+        except Exception:
+            info_df = None
+
+        row = self._compose_single_symbol_row(symbol, bid_ask_df, info_df)
+        return row
+
+    def _compose_single_symbol_row(self, symbol: str, bid_ask_df: Any, info_df: Any) -> pd.Series | None:
+        mapped: dict[str, Any] = {"代码": symbol, "名称": symbol, "最新价": 0.0, "涨跌幅": 0.0, "市盈率-动态": 0.0, "市净率": 0.0}
+
+        bid_ask_map = self._normalize_key_value_df(bid_ask_df)
+        if bid_ask_map:
+            mapped["最新价"] = self._to_float(bid_ask_map.get("最新"), 0.0)
+            mapped["涨跌幅"] = self._to_float(bid_ask_map.get("涨幅"), 0.0)
+            mapped["名称"] = str(bid_ask_map.get("名称", mapped["名称"]))
+
+        info_map = self._normalize_key_value_df(info_df)
+        if info_map:
+            mapped["名称"] = str(info_map.get("股票简称", mapped["名称"]))
+            mapped["最新价"] = self._to_float(info_map.get("最新"), mapped["最新价"])
+
+        if mapped["最新价"] <= 0:
+            return None
+        return pd.Series(mapped)
+
+    @staticmethod
+    def _normalize_key_value_df(frame: Any) -> dict[str, Any]:
+        if frame is None or getattr(frame, "empty", True):
+            return {}
+        columns = list(getattr(frame, "columns", []))
+        if len(columns) < 2:
+            return {}
+        key_col, value_col = columns[0], columns[1]
+        data: dict[str, Any] = {}
+        for _, row in frame.iterrows():
+            key = str(row.get(key_col, "")).strip()
+            if not key:
+                continue
+            data[key] = row.get(value_col)
+        return data
 
     def _get_history(self, symbol: str) -> pd.DataFrame:
         ak_client = cast(Any, ak)
