@@ -122,6 +122,46 @@ button {
   gap: 16px;
   margin-top: 16px;
 }
+.trace-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 18px;
+}
+.trace-content {
+  display: grid;
+  gap: 16px;
+}
+.trace-rail {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.trace-rail-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fffdf9;
+  border: 1px solid var(--line);
+}
+.trace-rail-item small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.trace-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex: 0 0 auto;
+}
+.trace-dot-state { background: #8b5cf6; }
+.trace-dot-planner { background: #2563eb; }
+.trace-dot-executor { background: #ea580c; }
+.trace-dot-evaluator { background: #16a34a; }
+.trace-dot-reflection { background: #b33a3a; }
 .trace-panel.hidden {
   display: none;
 }
@@ -147,9 +187,33 @@ button {
   margin: 0 0 10px;
   font-size: 15px;
 }
+.trace-subtitle {
+  margin: 12px 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.trace-inline-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trace-tag {
+  border: 1px solid var(--line);
+  background: #fffdf9;
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .trace-list {
   display: grid;
   gap: 10px;
+}
+.trace-state-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdfa;
+  padding: 12px;
 }
 .trace-tool {
   border: 1px solid var(--line);
@@ -166,6 +230,14 @@ button {
   line-height: 1.5;
   word-break: break-word;
 }
+.trace-failure {
+  margin: 0;
+  color: var(--accent);
+  background: #fff1ef;
+  border: 1px solid #f4c7c3;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
 
 ul { margin: 0; padding-left: 18px; }
 li { margin-bottom: 10px; }
@@ -173,4 +245,5 @@ li { margin-bottom: 10px; }
 @media (max-width: 900px) {
   .form-grid, .results { grid-template-columns: 1fr; }
   .actions, .hero { flex-direction: column; align-items: stretch; }
+  .trace-layout { grid-template-columns: 1fr; }
 }

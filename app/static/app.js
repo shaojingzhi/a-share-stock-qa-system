@@ -97,30 +97,52 @@ function renderTrace(trace) {
   const summary = document.getElementById('traceSummary');
   const mode = document.getElementById('traceMode');
   const intent = document.getElementById('traceIntent');
+  const finalState = document.getElementById('traceFinalState');
+  const states = document.getElementById('traceStates');
+  const failure = document.getElementById('traceFailure');
   const plan = document.getElementById('tracePlan');
+  const expectedTools = document.getElementById('traceExpectedTools');
   const tools = document.getElementById('traceTools');
   const observations = document.getElementById('traceObservations');
+  const evaluator = document.getElementById('traceEvaluator');
   const reflection = document.getElementById('traceReflection');
 
   if (!trace) {
     summary.textContent = '暂时没有可展示的 trace。';
     mode.textContent = '-';
     intent.textContent = '-';
+    finalState.textContent = '-';
+    states.replaceChildren();
+    failure.classList.add('hidden');
+    failure.textContent = '';
     plan.replaceChildren();
+    expectedTools.replaceChildren();
     tools.replaceChildren();
     observations.replaceChildren();
+    evaluator.replaceChildren();
     reflection.replaceChildren();
     tracePanel.classList.add('hidden');
     traceToggle.textContent = '展开';
     return;
   }
 
-  summary.textContent = `${trace.mode} ｜ ${trace.intent} ｜ 最近反思：${trace.reflection?.[trace.reflection.length - 1] || '无'}`;
+  summary.textContent = `${trace.mode} ｜ ${trace.intent} ｜ 最终状态：${trace.final_state} ｜ 最近反思：${trace.reflection?.[trace.reflection.length - 1] || '无'}`;
   mode.textContent = trace.mode;
   intent.textContent = trace.intent;
+  finalState.textContent = trace.final_state;
+  states.replaceChildren(...(trace.state_transitions || []).map(makeStateItem));
+  if (trace.failure_reason) {
+    failure.textContent = `Failure: ${trace.failure_reason}`;
+    failure.classList.remove('hidden');
+  } else {
+    failure.textContent = '';
+    failure.classList.add('hidden');
+  }
   plan.replaceChildren(...trace.plan.map(makeListItem));
+  expectedTools.replaceChildren(...(trace.expected_tools || []).map(makeTagItem));
   tools.replaceChildren(...trace.tool_calls.map(makeToolItem));
   observations.replaceChildren(...trace.observations.map((item) => makeListItem(`${item.kind}：${item.summary}`)));
+  evaluator.replaceChildren(...(trace.evaluator_decisions || []).map(makeEvaluatorItem));
   reflection.replaceChildren(...trace.reflection.map(makeListItem));
 }
 
@@ -160,6 +182,45 @@ function makeToolItem(item) {
 
   wrapper.append(title, meta);
   return wrapper;
+}
+
+function makeStateItem(item) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'trace-state-item';
+
+  const title = document.createElement('div');
+  title.className = 'trace-tool-title';
+  title.textContent = `${item.state}`;
+
+  const meta = document.createElement('div');
+  meta.className = 'trace-tool-meta';
+  meta.textContent = `${item.timestamp} ｜ ${item.summary}`;
+
+  wrapper.append(title, meta);
+  return wrapper;
+}
+
+function makeEvaluatorItem(item) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'trace-tool';
+
+  const title = document.createElement('div');
+  title.className = 'trace-tool-title';
+  title.textContent = `${item.phase} · sufficient=${item.evidence_sufficient} · retry=${item.should_retry}`;
+
+  const meta = document.createElement('div');
+  meta.className = 'trace-tool-meta';
+  meta.textContent = `count=${item.evidence_count} ｜ top=${toPercent(item.top_relevance)} ｜ ${item.reason}${item.selected_result ? ` ｜ selected=${item.selected_result}` : ''}`;
+
+  wrapper.append(title, meta);
+  return wrapper;
+}
+
+function makeTagItem(text) {
+  const tag = document.createElement('span');
+  tag.className = 'trace-tag';
+  tag.textContent = text;
+  return tag;
 }
 
 function makeMetric(label, value) {
