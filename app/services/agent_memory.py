@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+from typing import Any, Literal, cast
+
+from app.models.schemas import AgentObservation, AgentToolCall, AgentTraceRecord, AskRequest, AskResponse
+
+
+class AgentMemoryService:
+    def __init__(self, memory_path: str) -> None:
+        self.memory_path = Path(memory_path)
+
+    def persist(self, payload: AskRequest, trace: dict[str, Any], response: AskResponse) -> None:
+        self.memory_path.parent.mkdir(parents=True, exist_ok=True)
+        record = AgentTraceRecord(
+            recorded_at=datetime.now(timezone.utc).isoformat(),
+            symbol=payload.symbol,
+            question=payload.question,
+            mode=str(trace.get("mode", "unknown")),
+            intent=str(trace.get("intent", "unknown")),
+            plan=[str(item) for item in trace.get("plan", [])],
+            tool_calls=self._build_tool_calls(trace.get("tool_calls", [])),
+            observations=self._build_observations(trace.get("observations", [])),
+            reflection=[str(item) for item in trace.get("reflection", [])],
+            recommendation=response.recommendation.action,
+            confidence=response.recommendation.confidence,
+            evidence_sources=[item.source for item in response.evidence],
+        )
+        with self.memory_path.open("a", encoding="utf-8") as handle:
+            handle.write(record.model_dump_json(ensure_ascii=False) + "\n")
+
+    def get_latest(self, symbol: str, question: str | None = None) -> AgentTraceRecord | None:
+        if not self.memory_path.exists():
+            return None
+
+        lines = self.memory_path.read_text(encoding="utf-8").splitlines()
+        for line in reversed(lines):
+            if not line.strip():
+                continue
+            try:
+                payload = json.loads(line)
+                record = AgentTraceRecord.model_validate(payload)
+            except Exception:
+                continue
+            if record.symbol != symbol:
+                continue
+            if question is not None and record.question != question:
+                continue
+            return record
+        return None
+
+    @staticmethod
+    def _build_tool_calls(raw_tool_calls: Any) -> list[AgentToolCall]:
+        if not isinstance(raw_tool_calls, list):
+            return []
+        tool_calls: list[AgentToolCall] = []
+        for item in raw_tool_calls:
+            if not isinstance(item, dict):
+                continue
+            arguments = item.get("arguments", {})
+            serialized_arguments: dict[str, str | int | float | bool | None] = {}
+            if isinstance(arguments, dict):
+                for key, value in arguments.items():
+                    if isinstance(value, (str, int, float, bool)) or value is None:
+                        serialized_arguments[str(key)] = value
+                    else:
+                        serialized_arguments[str(key)] = str(value)
+            status = cast(Literal["completed", "skipped"], "skipped" if str(item.get("status", "completed")) == "skipped" else "completed")
+            tool_calls.append(
+                AgentToolCall(
+                    name=str(item.get("name", item.get("tool", "unknown_tool"))),
+                    arguments=serialized_arguments,
+                    status=status,
+                    summary=str(item.get("summary", "工具已执行")),
+                )
+            )
+        return tool_calls
+
+    @staticmethod
+    def _build_observations(raw_observations: Any) -> list[AgentObservation]:
+        if not isinstance(raw_observations, list):
+            return []
+        observations: list[AgentObservation] = []
+        for item in raw_observations:
+            if not isinstance(item, dict):
+                continue
+            observations.append(
+                AgentObservation(
+                    kind=str(item.get("kind", "note")),
+                    summary=str(item.get("summary", "")),
+                )
+            )
+        return observations

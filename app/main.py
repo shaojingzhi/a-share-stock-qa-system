@@ -1,12 +1,14 @@
 from pathlib import Path
+import json
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.models.schemas import AskRequest, AskResponse
+from app.models.schemas import AgentTraceRecord, AskRequest, AskResponse
 from app.services.container import build_container
+from app.services.stock_tools import StockToolExecutor
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -40,3 +42,39 @@ async def ask(payload: AskRequest) -> AskResponse:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/trace/latest", response_model=AgentTraceRecord)
+async def latest_trace(symbol: str = Query(...), question: str | None = Query(default=None)) -> AgentTraceRecord:
+    record = container.agent_memory.get_latest(symbol=symbol, question=question)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Trace not found")
+    return record
+
+
+@app.get("/api/backtest/summary")
+async def backtest_summary() -> dict:
+    return container.backtest_service.summarize()
+
+
+@app.post("/api/benchmark/run")
+async def run_benchmark() -> dict:
+    return await container.benchmark_service.run(lambda payload: container.qa_service.answer(payload, persist_side_effects=False))
+
+
+@app.get("/api/screener/demo")
+async def screener_demo(
+    limit: int = Query(default=3),
+    max_pe: float = Query(default=30.0),
+    min_revenue_growth: float = Query(default=5.0),
+    require_positive_trend: bool = Query(default=True),
+) -> dict:
+    tools = StockToolExecutor(container.data_provider, container.knowledge_base)
+    return json.loads(
+        tools.screen_candidate_stocks(
+            limit=limit,
+            max_pe=max_pe,
+            min_revenue_growth=min_revenue_growth,
+            require_positive_trend=require_positive_trend,
+        )
+    )

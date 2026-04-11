@@ -2,6 +2,14 @@ const askButton = document.getElementById('askButton');
 const results = document.getElementById('results');
 const symbolInput = document.getElementById('symbol');
 const questionInput = document.getElementById('question');
+const traceToggle = document.getElementById('traceToggle');
+const tracePanel = document.getElementById('tracePanel');
+
+traceToggle.addEventListener('click', () => {
+  const isHidden = tracePanel.classList.contains('hidden');
+  tracePanel.classList.toggle('hidden', !isHidden);
+  traceToggle.textContent = isHidden ? '收起' : '展开';
+});
 
 document.querySelectorAll('.chip').forEach((button) => {
   button.addEventListener('click', () => {
@@ -32,6 +40,7 @@ askButton.addEventListener('click', async () => {
     }
     const data = await response.json();
     renderResult(data);
+    await loadTrace(symbol, question);
   } catch (error) {
     alert(error.message || '分析失败，请稍后重试');
   } finally {
@@ -63,6 +72,56 @@ function renderResult(data) {
     ['时效性', data.evaluation.timeliness],
     ['推荐质量', data.evaluation.recommendation_quality],
   ].map(([label, value]) => makeMetric(label, value)));
+
+  const evaluationNotes = document.getElementById('evaluationNotes');
+  const noteItems = data.evaluation.breakdown?.length
+    ? data.evaluation.breakdown.map((item) => `${item.label}：${item.summary}`)
+    : data.evaluation.notes;
+  evaluationNotes.replaceChildren(...noteItems.map(makeListItem));
+}
+
+async function loadTrace(symbol, question) {
+  try {
+    const params = new URLSearchParams({ symbol, question });
+    const response = await fetch(`/api/trace/latest?${params.toString()}`);
+    if (!response.ok) {
+      throw new Error('Trace not found');
+    }
+    renderTrace(await response.json());
+  } catch {
+    renderTrace(null);
+  }
+}
+
+function renderTrace(trace) {
+  const summary = document.getElementById('traceSummary');
+  const mode = document.getElementById('traceMode');
+  const intent = document.getElementById('traceIntent');
+  const plan = document.getElementById('tracePlan');
+  const tools = document.getElementById('traceTools');
+  const observations = document.getElementById('traceObservations');
+  const reflection = document.getElementById('traceReflection');
+
+  if (!trace) {
+    summary.textContent = '暂时没有可展示的 trace。';
+    mode.textContent = '-';
+    intent.textContent = '-';
+    plan.replaceChildren();
+    tools.replaceChildren();
+    observations.replaceChildren();
+    reflection.replaceChildren();
+    tracePanel.classList.add('hidden');
+    traceToggle.textContent = '展开';
+    return;
+  }
+
+  summary.textContent = `${trace.mode} ｜ ${trace.intent} ｜ 最近反思：${trace.reflection?.[trace.reflection.length - 1] || '无'}`;
+  mode.textContent = trace.mode;
+  intent.textContent = trace.intent;
+  plan.replaceChildren(...trace.plan.map(makeListItem));
+  tools.replaceChildren(...trace.tool_calls.map(makeToolItem));
+  observations.replaceChildren(...trace.observations.map((item) => makeListItem(`${item.kind}：${item.summary}`)));
+  reflection.replaceChildren(...trace.reflection.map(makeListItem));
 }
 
 function makeListItem(text) {
@@ -83,6 +142,23 @@ function makeEvidenceItem(item) {
   content.textContent = item.content;
 
   wrapper.append(meta, content);
+  return wrapper;
+}
+
+function makeToolItem(item) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'trace-tool';
+
+  const title = document.createElement('div');
+  title.className = 'trace-tool-title';
+  title.textContent = `${item.name} · ${item.status}`;
+
+  const meta = document.createElement('div');
+  meta.className = 'trace-tool-meta';
+  const argumentText = Object.keys(item.arguments || {}).length ? JSON.stringify(item.arguments) : '{}';
+  meta.textContent = `${argumentText} ｜ ${item.summary}`;
+
+  wrapper.append(title, meta);
   return wrapper;
 }
 

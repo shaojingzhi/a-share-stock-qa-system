@@ -4,3 +4,81 @@ Started: Thu Apr 09 2026
 
 ## Codebase Patterns
 - Repository is intentionally minimal; keep bootstrap stories small and self-contained.
+- Treat mock market data as a local-development escape hatch only; never use it to mask AkShare upstream failures for real stock lookups.
+- Keep local RAG retrieval fully offline by pairing Chroma persistence with a deterministic in-process embedding function.
+- Keep the API answer as a single string, but enforce fixed section headers so backend structure and frontend rendering can evolve without changing the response schema.
+- Drive recommendation actions and buy-sell hints from the same explicit signal assessment so user-facing guidance stays internally consistent.
+- Keep heuristic evaluation reusable by returning both stable top-level scores and a per-metric explanation breakdown that the UI can render directly.
+- Persist recommendation history as append-only JSON Lines so later backtesting can enrich records without introducing a database dependency too early.
+
+## 2026-04-10 00:17:25 CST - US-002
+- Hardened the AkShare provider so valid symbols use real spot and history data, invalid symbols return clear errors, and upstream failures no longer silently fall back to mock snapshots.
+- Files changed: `app/services/data_provider.py`, `README.md`, `.env.example`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Pull real technical metrics from `stock_zh_a_hist` rather than deriving them from a single quote row.
+  - Gotchas encountered
+  - Local AkShare calls can fail with remote disconnects, so provider errors must stay explicit and user-facing.
+  - Useful context
+  - `stock_financial_analysis_indicator` is optional enrichment; the core lookup should still depend on reliable spot and history endpoints.
+---
+
+## 2026-04-10 00:22:46 CST - US-003
+- Replaced synthetic evidence output with persistent Chroma-backed snippet storage and per-symbol retrieval that returns source, relevance, and timestamp metadata.
+- Files changed: `app/services/knowledge_base.py`, `app/services/qa_service.py`, `README.md`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Chroma can stay deterministic and offline by using a small custom embedding function instead of remote or heavyweight default embeddings.
+  - Gotchas encountered
+  - Chroma custom embedding functions need `name`, `embed_documents`, and `embed_query` methods to work across collection creation and querying.
+  - Useful context
+  - Scope retrieval with `where={"symbol": symbol}` so persisted evidence remains relevant even as the local store grows.
+---
+
+## 2026-04-10 00:27:28 CST - US-004
+- Structured every answer into fixed conclusion, fundamentals, technicals, recommendation, and risk sections while keeping the existing string response contract and aligning the LLM prompt to the same shape.
+- Files changed: `app/services/qa_service.py`, `app/services/llm_client.py`, `app/static/style.css`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Use stable section headers in the answer text when the frontend already consumes a single string field.
+  - Gotchas encountered
+  - Multi-line answers need `white-space: pre-line` in the current UI or the sections collapse into a paragraph.
+  - Useful context
+  - Keeping LLM output confined to the conclusion preserves consistent formatting even when the model response is more free-form.
+---
+
+## 2026-04-10 00:39:18 CST - US-005
+- Reworked recommendation heuristics into explicit valuation, quality, trend, and momentum thresholds, and aligned buy/hold/watch/sell hints with the same action logic.
+- Files changed: `app/services/qa_service.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Reuse one recommendation assessment to drive both the headline action and the downstream signal copy so the API never sends conflicting guidance.
+  - Gotchas encountered
+  - Coarse score-only heuristics make watch and hold collapse together, so action thresholds need both weighted totals and positive or negative signal counts.
+  - Useful context
+  - Keeping the public recommendation schema unchanged lets the frontend pick up stronger reasoning without any contract changes.
+---
+
+## 2026-04-10 00:46:21 CST - US-006
+- Expanded evaluation scoring into explicit per-metric heuristics, added an API breakdown payload with explanations, and rendered those explanations in the web UI.
+- Files changed: `app/models/schemas.py`, `app/services/evaluation.py`, `app/static/app.js`, `app/static/style.css`, `app/templates/index.html`, `README.md`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Keep evaluation heuristics explainable by packaging each score with a short summary that can be reused in both the API response and the UI.
+  - Gotchas encountered
+  - Live AkShare validation can fail independently of the evaluation path, so browser verification is more reliable when driven with a representative in-page payload.
+  - Useful context
+  - The existing frontend can absorb richer evaluation detail without breaking because it already treats the response as display data rather than a rigid view model.
+---
+
+## 2026-04-10 00:50:04 CST - US-007
+- Added append-only local recommendation tracking so each ask result now records the stock symbol, recommendation action, confidence, and evaluation metrics for later review or backtesting.
+- Files changed: `app/core/config.py`, `app/services/container.py`, `app/services/qa_service.py`, `app/services/recommendation_store.py`, `.env.example`, `README.md`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - JSON Lines is enough for the current single-writer workflow and keeps historical recommendation records easy to extend with realized-return labels later.
+  - Gotchas encountered
+  - Broader container smoke checks still depend on `chromadb` being installed locally, so focused validation should exercise the new persistence path directly.
+  - Useful context
+  - Keep the storage path configurable so local experiments can isolate recommendation histories without moving the vector store.
+---

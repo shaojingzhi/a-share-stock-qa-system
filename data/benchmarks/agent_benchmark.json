@@ -1,0 +1,28 @@
+{
+  "cases": [
+    {
+      "id": "benchmark-fundamental-001",
+      "symbol": "600519",
+      "question": "请结合基本面和风险给出分析。",
+      "expected_sections": ["【核心结论】", "【基本面】", "【风险提示】"],
+      "expected_evidence_prefixes": ["fundamental-", "question-context"],
+      "min_evidence_count": 2
+    },
+    {
+      "id": "benchmark-technical-001",
+      "symbol": "000333",
+      "question": "请结合技术面和买卖点给出分析。",
+      "expected_sections": ["【核心结论】", "【技术面】", "【推荐建议】"],
+      "expected_evidence_prefixes": ["technical-", "question-context"],
+      "min_evidence_count": 2
+    },
+    {
+      "id": "benchmark-news-001",
+      "symbol": "600519",
+      "question": "请结合新闻和风险给出分析。",
+      "expected_sections": ["【核心结论】", "【风险提示】"],
+      "expected_evidence_prefixes": ["question-context", "news-"],
+      "min_evidence_count": 2
+    }
+  ]
+}

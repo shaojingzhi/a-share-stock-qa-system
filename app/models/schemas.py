@@ -28,12 +28,47 @@ class BuySellSignal(BaseModel):
     risk_note: str
 
 
+class EvaluationDetail(BaseModel):
+    key: str
+    label: str
+    score: float
+    summary: str
+
+
 class EvaluationScores(BaseModel):
     answer_relevance: float
     answer_groundedness: float
     timeliness: float
     recommendation_quality: float
+    breakdown: list[EvaluationDetail]
     notes: list[str]
+
+
+class AgentToolCall(BaseModel):
+    name: str
+    arguments: dict[str, str | int | float | bool | None]
+    status: Literal["completed", "skipped"]
+    summary: str
+
+
+class AgentObservation(BaseModel):
+    kind: str
+    summary: str
+
+
+class AgentTraceRecord(BaseModel):
+    recorded_at: str
+    symbol: str
+    question: str
+    mode: str
+    intent: str
+    plan: list[str]
+    tool_calls: list[AgentToolCall]
+    observations: list[AgentObservation]
+    reflection: list[str]
+    recommendation: str
+    confidence: float
+    evidence_sources: list[str]
 
 
 class AskResponse(BaseModel):
