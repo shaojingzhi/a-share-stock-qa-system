@@ -84,6 +84,79 @@ class AkshareStockDataProvider:
             f"RSI {snapshot.rsi:.2f}，短线趋势 {trend}，当日涨跌幅 {snapshot.change_pct:.2f}%。"
         )
 
+    def get_recent_news(self, symbol: str, limit: int = 5) -> list[dict[str, str]]:
+        safe_limit = max(1, min(int(limit), 10))
+        if ak is None:
+            return []
+
+        ak_client = cast(Any, ak)
+        try:
+            news_df = ak_client.stock_news_em(symbol=symbol)
+        except Exception:
+            return []
+
+        if news_df is None or getattr(news_df, "empty", True):
+            return []
+
+        rows: list[dict[str, str]] = []
+        seen_links: set[str] = set()
+        for _, row in news_df.head(safe_limit * 2).iterrows():
+            title = str(row.get("新闻标题", "")).strip()
+            content = str(row.get("新闻内容", "")).strip()
+            published_at = str(row.get("发布时间", "")).strip()
+            source = str(row.get("文章来源", "东方财富新闻")).strip() or "东方财富新闻"
+            link = str(row.get("新闻链接", "")).strip()
+            if not title:
+                continue
+            if link and link in seen_links:
+                continue
+            if link:
+                seen_links.add(link)
+            rows.append(
+                {
+                    "title": title,
+                    "content": content,
+                    "published_at": published_at,
+                    "source": source,
+                    "link": link,
+                }
+            )
+            if len(rows) >= safe_limit:
+                break
+        return rows
+
+    def get_recent_announcements(self, symbol: str, limit: int = 5) -> list[dict[str, str]]:
+        safe_limit = max(1, min(int(limit), 10))
+        if ak is None:
+            return []
+
+        ak_client = cast(Any, ak)
+        try:
+            notice_df = ak_client.stock_individual_notice_report(security=symbol)
+        except Exception:
+            return []
+
+        if notice_df is None or getattr(notice_df, "empty", True):
+            return []
+
+        rows: list[dict[str, str]] = []
+        for _, row in notice_df.head(safe_limit).iterrows():
+            title = str(row.get("公告标题", "")).strip()
+            if not title:
+                continue
+            rows.append(
+                {
+                    "title": title,
+                    "announcement_type": str(row.get("公告类型", "")).strip(),
+                    "published_at": str(row.get("公告日期", "")).strip(),
+                    "source": "公司公告",
+                    "link": str(row.get("网址", "")).strip(),
+                }
+            )
+            if len(rows) >= safe_limit:
+                break
+        return rows
+
     def _get_spot_row(self, symbol: str) -> pd.Series:
         ak_client = cast(Any, ak)
         try:

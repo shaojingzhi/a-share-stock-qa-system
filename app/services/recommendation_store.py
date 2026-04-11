@@ -12,7 +12,7 @@ class RecommendationStoreService:
     def __init__(self, store_path: str) -> None:
         self.store_path = Path(store_path)
 
-    def persist(self, question: str, response: AskResponse) -> None:
+    def persist(self, question: str, response: AskResponse, *, entry_price: float, market_timestamp: str) -> None:
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
         record = {
             "recorded_at": datetime.now(timezone.utc).isoformat(),
@@ -22,6 +22,8 @@ class RecommendationStoreService:
             "recommendation": response.recommendation.action,
             "confidence": response.recommendation.confidence,
             "recommendation_rationale": response.recommendation.rationale,
+            "entry_price": entry_price,
+            "market_timestamp": market_timestamp,
             "evaluation": self._serialize_evaluation(response),
         }
         with self.store_path.open("a", encoding="utf-8") as handle:

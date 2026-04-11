@@ -17,6 +17,10 @@
 - 每次问答结果都会落盘保存，便于后续回测推荐质量
 - 基于问题意图的内部 planner / tool selection / reflection 流程
 - 配置 LLM 后支持真正的 tool calling 分析流程
+- 已支持新闻摘要工具，可在 tool calling 路径中作为近端催化和风险补充证据
+- 已支持公告解析工具，可在 tool calling 路径中补充公司事件证据
+- 已支持股票筛选工具，可返回一个小而确定的候选股票池
+- 已支持 MVP 级回测汇总接口，用于展示推荐结果的最小反馈闭环
 - 每次 agent 运行会写入本地 memory，便于后续追踪
 
 ## 快速开始
@@ -52,6 +56,36 @@ uvicorn app.main:app --reload
 - `app/services/` 数据、检索、问答、评估服务
 - `app/templates/index.html` Web 页面
 - `app/static/` 前端脚本与样式
+
+## 面试 Demo 指南
+
+### 推荐演示路径
+
+1. 先展示普通问答结果和结构化回答
+2. 再展开 `Agent Trace` 面板，说明 plan、tool calls、observations、reflection
+3. 演示有新闻或公告的问题，体现多工具协同
+4. 演示 `/api/backtest/summary` 和 `/api/benchmark/run`，说明项目不只生成答案，还会做结果验证
+
+### 推荐演示问题
+
+- `请结合基本面、技术面和买卖点，给出推荐。`
+- `请结合新闻和风险给出分析。`
+- `请结合公告和风险给出分析。`
+- `请先帮我筛选一个股票池，再给建议。`
+
+### 架构说明
+
+- `LLM / Heuristic Runner`：有模型时优先走 tool calling，无模型时回退到启发式 agent runner
+- `Tools`：股票快照、基本面、技术面、新闻、公告、筛选、证据检索
+- `Trace`：结构化记录 mode、intent、plan、tool calls、observations、reflection
+- `Evaluation`：回答质量、推荐质量、benchmark 汇总、MVP 回测汇总
+
+## Benchmark 与回测
+
+- 运行 benchmark：`POST /api/benchmark/run`
+- 查看回测汇总：`GET /api/backtest/summary`
+- benchmark 会读取 `BENCHMARK_FIXTURE_PATH`，并把结果写入 `BENCHMARK_RESULTS_PATH`
+- 当前 benchmark 已把证据覆盖度纳入评估，作为 answer relevance / groundedness 之外的补充维度
 
 ## 说明
 

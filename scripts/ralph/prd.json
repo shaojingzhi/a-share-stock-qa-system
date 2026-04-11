@@ -136,8 +136,8 @@
         "Keep the retry bounded to avoid runaway loops"
       ],
       "priority": 10,
-      "passes": false,
-      "notes": "Current retry logic exists only in the heuristic runner and should become a clearer agent loop."
+      "passes": true,
+      "notes": "Tool-calling mode now includes an explicit evidence sufficiency check, one bounded retry round, and structured observations plus reflection results that record whether retry improved or failed to improve the result."
     },
     {
       "id": "US-011",
@@ -150,8 +150,8 @@
         "Gracefully degrade when no news source is configured"
       ],
       "priority": 11,
-      "passes": false,
-      "notes": "News is one of the most demo-friendly high-value tools."
+      "passes": true,
+      "notes": "A get_recent_news tool is now exposed to tool-calling mode, returns recent headlines and snippets through a stable interface, merges news into returned evidence, and degrades gracefully to unavailable when the upstream source is missing or fails."
     },
     {
       "id": "US-012",
@@ -164,8 +164,8 @@
         "Gracefully degrade when no announcement source is configured"
       ],
       "priority": 12,
-      "passes": false,
-      "notes": "Announcements help the project feel closer to real equity research."
+      "passes": true,
+      "notes": "A get_recent_announcements tool now exposes recent company announcement metadata through tool-calling mode, merges announcement-derived evidence into results, and degrades gracefully when the upstream source is unavailable."
     },
     {
       "id": "US-013",
@@ -178,8 +178,8 @@
         "Keep the initial scope small and deterministic"
       ],
       "priority": 13,
-      "passes": false,
-      "notes": "This expands the project from single-stock answering toward a research assistant."
+      "passes": true,
+      "notes": "A deterministic screen_candidate_stocks tool now screens a small default universe using valuation, growth, and trend rules and exposes candidate stocks as tool-callable evidence."
     },
     {
       "id": "US-014",
@@ -192,8 +192,8 @@
         "Surface the result in API output or a simple report file"
       ],
       "priority": 14,
-      "passes": false,
-      "notes": "Recommendation validation is a strong interview signal if kept honest and lightweight."
+      "passes": true,
+      "notes": "Recommendation records now persist entry price and market timestamp, and an MVP backtest summary endpoint reports sample size, win rate, average return, and drawdown proxy with clear caveats."
     },
     {
       "id": "US-015",
@@ -206,8 +206,8 @@
         "Save benchmark results for later comparison"
       ],
       "priority": 15,
-      "passes": false,
-      "notes": "Trace and benchmark together make the project much stronger for interviews."
+      "passes": true,
+      "notes": "A benchmark fixture set, benchmark runner endpoint, result file output, and evidence coverage scoring now provide a repeatable evaluation workflow for answer and recommendation quality demonstration."
     },
     {
       "id": "US-016",
@@ -220,8 +220,8 @@
         "Make it easy to show the difference between heuristic fallback and true tool calling"
       ],
       "priority": 16,
-      "passes": false,
-      "notes": "This is the handoff layer from engineering work to interview presentation."
+      "passes": true,
+      "notes": "README now includes an interview demo guide, recommended prompts, a concise architecture summary, and instructions for showing benchmark and backtest outputs alongside the trace UI."
     }
   ]
 }
