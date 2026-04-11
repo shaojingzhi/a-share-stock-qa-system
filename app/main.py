@@ -1,11 +1,11 @@
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.models.schemas import AskRequest, AskResponse
+from app.models.schemas import AgentTraceRecord, AskRequest, AskResponse
 from app.services.container import build_container
 
 
@@ -40,3 +40,11 @@ async def ask(payload: AskRequest) -> AskResponse:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/trace/latest", response_model=AgentTraceRecord)
+async def latest_trace(symbol: str = Query(...), question: str | None = Query(default=None)) -> AgentTraceRecord:
+    record = container.agent_memory.get_latest(symbol=symbol, question=question)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Trace not found")
+    return record

@@ -58,7 +58,13 @@ Open `http://127.0.0.1:8000` in your browser.
 - The default market data provider is `AkShare`
 - Evidence snippets are persisted to the local Chroma directory defined by `VECTOR_STORE_PATH`, then retrieved by stock symbol with source, relevance, and timestamp metadata
 - QA results are appended as JSON Lines to `RECOMMENDATION_STORE_PATH`, recording the stock symbol, recommendation action, confidence, and evaluation metrics for future backtesting
-- Agent traces are appended to `AGENT_MEMORY_PATH`, recording detected intent, internal plan, selected tools, and reflection notes
+- Agent traces are appended to `AGENT_MEMORY_PATH` as structured records, including detected intent, internal plan, tool calls, observations, and reflection notes
 - `ALLOW_MOCK_DATA=true` is intended for local development only and falls back to demo data only when `AkShare` is unavailable; it does not hide real market API failures
 - If no real LLM is configured, the system falls back to rule-based analysis for local development
 - The current evaluation module uses MVP-level heuristics and returns metric breakdowns that can be rendered directly in both the API and UI; it can later be extended with `RAGAS` and backtesting frameworks
+
+## Trace vs API Boundary
+
+- User-facing API fields remain the current `/api/ask` response fields: `answer`, `evidence`, `recommendation`, `signals`, and `evaluation`
+- Trace-only fields are written to `AGENT_MEMORY_PATH`, including `mode`, `intent`, `plan`, `tool_calls`, `observations`, and `reflection`
+- The structured trace is currently meant for runtime persistence and upcoming trace UI work, not for direct exposure in the existing public API schema

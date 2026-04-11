@@ -58,7 +58,13 @@ uvicorn app.main:app --reload
 - 默认数据源实现为 `AkShare` 适配层
 - 证据片段会持久化到 `VECTOR_STORE_PATH` 指定的本地 Chroma 目录，并按股票代码检索返回来源、相关度与时间戳
 - 问答结果会以 JSON Lines 追加写入 `RECOMMENDATION_STORE_PATH`，记录股票代码、推荐动作、置信度和评估指标，后续可以据此补充收益标签与回测结果
-- agent 运行痕迹会写入 `AGENT_MEMORY_PATH`，记录问题意图、内部计划、所用工具和反思结果
+- agent 运行痕迹会写入 `AGENT_MEMORY_PATH`，采用结构化 trace 记录问题意图、内部计划、工具调用、观察结果和反思结论
 - `ALLOW_MOCK_DATA=true` 仅用于本地开发且仅在 `AkShare` 不可用时回退演示数据，不会掩盖真实行情接口失败
 - 如果未配置真实 LLM，会自动退化为规则式分析回答，便于本地开发
 - 当前评估模块为 MVP 启发式实现，会返回可直接渲染到 API 和 UI 的分项评分说明，后续可继续接入 `RAGAS` 与回测框架
+
+## Trace 与 API 边界
+
+- 用户可见 API 字段仍保持在 `/api/ask` 返回的 `answer`、`evidence`、`recommendation`、`signals`、`evaluation`
+- 仅 trace 持久化字段写入 `AGENT_MEMORY_PATH`，包括 `mode`、`intent`、`plan`、`tool_calls`、`observations`、`reflection`
+- 当前结构化 trace 只用于 agent 运行记录和后续 UI trace 展示，不直接暴露在现有 API schema 中

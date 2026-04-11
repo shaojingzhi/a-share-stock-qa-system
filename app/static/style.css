@@ -98,6 +98,74 @@ button {
   color: var(--muted);
   line-height: 1.6;
 }
+.trace-card {
+  background: #fcf8f2;
+}
+.trace-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.trace-toggle {
+  background: #f1e4d6;
+  color: var(--text);
+  padding: 8px 12px;
+}
+.trace-summary {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 12px 0 0;
+}
+.trace-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.trace-panel.hidden {
+  display: none;
+}
+.trace-meta {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.trace-pill {
+  border: 1px solid var(--line);
+  background: #fffdf9;
+  border-radius: 14px;
+  padding: 10px 12px;
+  min-width: 120px;
+}
+.trace-pill span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.trace-section h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.trace-list {
+  display: grid;
+  gap: 10px;
+}
+.trace-tool {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdfa;
+  padding: 12px;
+}
+.trace-tool-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.trace-tool-meta {
+  color: var(--muted);
+  line-height: 1.5;
+  word-break: break-word;
+}
 
 ul { margin: 0; padding-left: 18px; }
 li { margin-bottom: 10px; }

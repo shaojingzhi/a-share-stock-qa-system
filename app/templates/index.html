@@ -63,6 +63,35 @@
           <div id="evaluation" class="metrics"></div>
           <ul id="evaluationNotes" class="evaluation-notes"></ul>
         </article>
+        <article class="card trace-card">
+          <div class="trace-header">
+            <h2>Agent Trace</h2>
+            <button id="traceToggle" class="trace-toggle" type="button">展开</button>
+          </div>
+          <p id="traceSummary" class="trace-summary">分析完成后显示 mode、intent 与最新反思。</p>
+          <div id="tracePanel" class="trace-panel hidden">
+            <div class="trace-meta">
+              <div class="trace-pill"><span>Mode</span><strong id="traceMode">-</strong></div>
+              <div class="trace-pill"><span>Intent</span><strong id="traceIntent">-</strong></div>
+            </div>
+            <div class="trace-section">
+              <h3>Plan</h3>
+              <ul id="tracePlan"></ul>
+            </div>
+            <div class="trace-section">
+              <h3>Tool Calls</h3>
+              <div id="traceTools" class="trace-list"></div>
+            </div>
+            <div class="trace-section">
+              <h3>Observations</h3>
+              <ul id="traceObservations"></ul>
+            </div>
+            <div class="trace-section">
+              <h3>Reflection</h3>
+              <ul id="traceReflection"></ul>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
   </main>

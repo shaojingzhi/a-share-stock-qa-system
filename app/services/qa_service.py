@@ -59,7 +59,19 @@ class StockQAService:
                 "mode": "heuristic-agent-runner",
                 "intent": run.intent,
                 "plan": run.plan,
-                "tools": run.tools,
+                "tool_calls": [
+                    {
+                        "name": tool_name,
+                        "arguments": {"symbol": payload.symbol},
+                        "status": "completed",
+                        "summary": f"启发式流程使用了 {tool_name}",
+                    }
+                    for tool_name in run.tools
+                ],
+                "observations": [
+                    {"kind": "stock_snapshot", "summary": f"已获取 {snapshot.company_name} 的股票快照"},
+                    {"kind": "evidence", "summary": f"本轮检索到 {len(evidence)} 条证据"},
+                ],
                 "reflection": run.reflection,
             }
         else:
@@ -74,7 +86,19 @@ class StockQAService:
                 "mode": "llm-tool-calling",
                 "intent": "model-driven",
                 "plan": ["模型自主决定调用工具", "收集工具结果", "生成最终回答"],
-                "tools": [item["tool"] for item in tool_call_result["trace"]],
+                "tool_calls": [
+                    {
+                        "name": item["tool"],
+                        "arguments": item.get("arguments", {}),
+                        "status": "completed",
+                        "summary": f"模型调用了 {item['tool']}",
+                    }
+                    for item in tool_call_result["trace"]
+                ],
+                "observations": [
+                    {"kind": "stock_snapshot", "summary": f"已获取 {snapshot.company_name} 的股票快照"},
+                    {"kind": "evidence", "summary": f"模型路径返回 {len(evidence)} 条证据"},
+                ],
                 "reflection": ["模型使用 tool calling 完成分析。"],
             }
 
@@ -90,7 +114,7 @@ class StockQAService:
         )
         try:
             self.recommendation_store.persist(payload.question, response)
-        except OSError:
+        except (OSError, ValueError):
             pass
         try:
             self.agent_memory.persist(

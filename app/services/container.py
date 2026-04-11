@@ -14,6 +14,7 @@ from app.services.recommendation_store import RecommendationStoreService
 class AppContainer:
     settings: Settings
     qa_service: StockQAService
+    agent_memory: AgentMemoryService
 
 
 def build_container() -> AppContainer:
@@ -27,4 +28,4 @@ def build_container() -> AppContainer:
     recommendation_store = RecommendationStoreService(settings.recommendation_store_path)
     agent_memory = AgentMemoryService(settings.agent_memory_path)
     qa_service = StockQAService(settings, data_provider, knowledge_base, evaluation_service, recommendation_store, agent_runner, agent_memory)
-    return AppContainer(settings=settings, qa_service=qa_service)
+    return AppContainer(settings=settings, qa_service=qa_service, agent_memory=agent_memory)
