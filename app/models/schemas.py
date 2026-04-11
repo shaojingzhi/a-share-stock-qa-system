@@ -72,6 +72,24 @@ class AgentStateTransition(BaseModel):
     timestamp: str
 
 
+class AgentRunStep(BaseModel):
+    phase: Literal["planner", "executor", "evaluator", "finalization"]
+    status: Literal["planned", "executing", "evaluating", "completed", "failed"]
+    summary: str
+    timestamp: str
+
+
+class AgentRunRecord(BaseModel):
+    run_id: str
+    symbol: str
+    question: str
+    status: Literal["planned", "executing", "evaluating", "completed", "failed"]
+    created_at: str
+    updated_at: str
+    failure_reason: str | None = None
+    steps: list[AgentRunStep]
+
+
 class AgentTraceRecord(BaseModel):
     run_id: str
     recorded_at: str

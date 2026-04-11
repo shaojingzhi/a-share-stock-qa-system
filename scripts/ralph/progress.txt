@@ -104,6 +104,18 @@ Started: Thu Apr 09 2026
   - Adding run-scoped identifiers to trace first keeps `/api/ask` backward compatible while durable runtime storage is still being introduced.
   - Gotchas encountered
   - Any reader of historical trace files must backfill newly required fields like `run_id` or old records become unreadable.
+- Useful context
+- This `run_id` is currently trace-first metadata and can be reused directly by the upcoming durable run store stories.
+---
+
+## 2026-04-11 17:46:28 CST - US-025
+- Added a JSONL-backed `AgentRunStore` that persists durable run metadata and ordered run steps for planner, executor, evaluator, and finalization phases.
+- Files changed: `app/models/schemas.py`, `app/services/agent_run_store.py`, `app/services/container.py`, `app/services/qa_service.py`, `app/core/config.py`, `.env.example`, `.gitignore`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Persist an initial planned run before planner execution starts so early failures still produce a durable record.
+  - Gotchas encountered
+  - JSONL run stores should use a lock file and atomic replace writes to avoid concurrency loss or file truncation on crash.
   - Useful context
-  - This `run_id` is currently trace-first metadata and can be reused directly by the upcoming durable run store stories.
+  - This store is intentionally local and lightweight, but the `AgentRunStore` abstraction should make a later SQLite/Postgres migration straightforward.
 ---

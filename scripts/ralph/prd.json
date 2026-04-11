@@ -30,8 +30,8 @@
         "Typecheck passes"
       ],
       "priority": 25,
-      "passes": false,
-      "notes": "Prefer a store abstraction that can later migrate to SQLite or Postgres."
+      "passes": true,
+      "notes": "A JSONL-backed AgentRunStore now persists run-level metadata and ordered planner/executor/evaluator/finalization steps with file locking, atomic replace writes, and early planned-state snapshots before planner execution."
     },
     {
       "id": "US-026",

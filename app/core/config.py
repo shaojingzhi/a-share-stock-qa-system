@@ -28,6 +28,7 @@ class Settings:
     stock_data_provider: str = os.getenv("STOCK_DATA_PROVIDER", "akshare")
     vector_store_path: str = os.getenv("VECTOR_STORE_PATH", "./data/chroma")
     recommendation_store_path: str = os.getenv("RECOMMENDATION_STORE_PATH", "./data/recommendations.jsonl")
+    agent_run_store_path: str = os.getenv("AGENT_RUN_STORE_PATH", "./data/agent-runs.jsonl")
     agent_memory_path: str = os.getenv("AGENT_MEMORY_PATH", "./.memory/agent-runs.jsonl")
     benchmark_fixture_path: str = os.getenv("BENCHMARK_FIXTURE_PATH", "./data/benchmarks/agent_benchmark.json")
     benchmark_results_path: str = os.getenv("BENCHMARK_RESULTS_PATH", "./data/benchmarks/latest-results.json")
