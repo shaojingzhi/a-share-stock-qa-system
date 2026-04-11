@@ -66,6 +66,12 @@ class AgentEvaluatorDecision(BaseModel):
     selected_result: str | None = None
 
 
+class AgentStateTransition(BaseModel):
+    state: Literal["planned", "executing", "evaluating", "completed", "failed"]
+    summary: str
+    timestamp: str
+
+
 class AgentTraceRecord(BaseModel):
     recorded_at: str
     symbol: str
@@ -77,6 +83,9 @@ class AgentTraceRecord(BaseModel):
     tool_calls: list[AgentToolCall]
     observations: list[AgentObservation]
     evaluator_decisions: list[AgentEvaluatorDecision]
+    state_transitions: list[AgentStateTransition]
+    final_state: Literal["planned", "executing", "evaluating", "completed", "failed"]
+    failure_reason: str | None = None
     reflection: list[str]
     recommendation: str
     confidence: float
