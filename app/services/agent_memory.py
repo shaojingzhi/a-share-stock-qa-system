@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from app.models.schemas import AgentObservation, AgentToolCall, AgentTraceRecord, AskRequest, AskResponse
+from app.models.schemas import AgentEvaluatorDecision, AgentObservation, AgentToolCall, AgentTraceRecord, AskRequest, AskResponse
 
 
 class AgentMemoryService:
@@ -24,6 +24,7 @@ class AgentMemoryService:
             expected_tools=[str(item) for item in trace.get("expected_tools", [])],
             tool_calls=self._build_tool_calls(trace.get("tool_calls", [])),
             observations=self._build_observations(trace.get("observations", [])),
+            evaluator_decisions=self._build_evaluator_decisions(trace.get("evaluator_decisions", [])),
             reflection=[str(item) for item in trace.get("reflection", [])],
             recommendation=response.recommendation.action,
             confidence=response.recommendation.confidence,
@@ -42,8 +43,9 @@ class AgentMemoryService:
                 continue
             try:
                 payload = json.loads(line)
-                if isinstance(payload, dict) and "expected_tools" not in payload:
-                    payload["expected_tools"] = []
+                if isinstance(payload, dict):
+                    payload.setdefault("expected_tools", [])
+                    payload.setdefault("evaluator_decisions", [])
                 record = AgentTraceRecord.model_validate(payload)
             except Exception:
                 continue
@@ -96,3 +98,17 @@ class AgentMemoryService:
                 )
             )
         return observations
+
+    @staticmethod
+    def _build_evaluator_decisions(raw_decisions: Any) -> list[AgentEvaluatorDecision]:
+        if not isinstance(raw_decisions, list):
+            return []
+        decisions: list[AgentEvaluatorDecision] = []
+        for item in raw_decisions:
+            if not isinstance(item, dict):
+                continue
+            try:
+                decisions.append(AgentEvaluatorDecision.model_validate(item))
+            except Exception:
+                continue
+        return decisions

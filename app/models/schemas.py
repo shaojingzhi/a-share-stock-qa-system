@@ -56,6 +56,16 @@ class AgentObservation(BaseModel):
     summary: str
 
 
+class AgentEvaluatorDecision(BaseModel):
+    phase: str
+    evidence_sufficient: bool
+    should_retry: bool
+    evidence_count: int
+    top_relevance: float
+    reason: str
+    selected_result: str | None = None
+
+
 class AgentTraceRecord(BaseModel):
     recorded_at: str
     symbol: str
@@ -66,6 +76,7 @@ class AgentTraceRecord(BaseModel):
     expected_tools: list[str]
     tool_calls: list[AgentToolCall]
     observations: list[AgentObservation]
+    evaluator_decisions: list[AgentEvaluatorDecision]
     reflection: list[str]
     recommendation: str
     confidence: float

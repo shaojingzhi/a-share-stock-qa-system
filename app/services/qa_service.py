@@ -74,6 +74,7 @@ class StockQAService:
                 for item in execution.tool_trace
             ],
             "observations": execution.observations,
+            "evaluator_decisions": execution.evaluator_decisions,
             "reflection": execution.reflection,
         }
 
