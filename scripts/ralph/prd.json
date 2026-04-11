@@ -62,8 +62,8 @@
         "Typecheck passes"
       ],
       "priority": 27,
-      "passes": false,
-      "notes": "Prefer a simple linked child run if it keeps storage easier to reason about."
+      "passes": true,
+      "notes": "POST /api/runs/{run_id}/resume now resumes only failed runs, reuses the original symbol and question, creates a linked child run, records one bounded resume attempt on the source run, and persists parent/child lineage metadata in the local run store."
     },
     {
       "id": "US-028",

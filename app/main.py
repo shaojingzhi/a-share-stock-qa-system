@@ -60,6 +60,27 @@ async def get_run(run_id: str) -> AgentRunRecord:
     return record
 
 
+@app.post("/api/runs/{run_id}/resume")
+async def resume_run(run_id: str) -> dict:
+    try:
+        resumed_run_id, response = await container.qa_service.resume_failed_run(run_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    resumed_record = container.agent_run_store.get_run(resumed_run_id)
+    if resumed_record is None:
+        raise HTTPException(status_code=500, detail="Resumed run was not persisted")
+    return {
+        "source_run_id": run_id,
+        "resumed_run_id": resumed_run_id,
+        "status": resumed_record.status,
+        "symbol": response.symbol,
+        "question": resumed_record.question,
+    }
+
+
 @app.get("/api/backtest/summary")
 async def backtest_summary() -> dict:
     return container.backtest_service.summarize()

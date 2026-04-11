@@ -45,7 +45,59 @@ class StockQAService:
         self.llm_client = LLMClient(settings.llm_api_key, settings.llm_base_url, settings.llm_model)
 
     async def answer(self, payload: AskRequest, *, persist_side_effects: bool = True, persist_trace: bool = True, trace_memory_path: str | None = None) -> AskResponse:
-        run_id = str(uuid.uuid4())
+        return await self._answer_internal(
+            payload,
+            run_id=str(uuid.uuid4()),
+            parent_run_id=None,
+            resumed_from_run_id=None,
+            persist_side_effects=persist_side_effects,
+            persist_trace=persist_trace,
+            trace_memory_path=trace_memory_path,
+        )
+
+    async def resume_failed_run(self, run_id: str, *, persist_trace: bool = True, trace_memory_path: str | None = None) -> tuple[str, AskResponse]:
+        source_run = self.agent_run_store.get_run(run_id)
+        if source_run is None:
+            raise ValueError("Run not found")
+        if source_run.status != "failed":
+            raise ValueError("Only failed runs can be resumed")
+        child_run_id = str(uuid.uuid4())
+        self.agent_run_store.persist_run(
+            run_id=child_run_id,
+            parent_run_id=source_run.run_id,
+            resumed_from_run_id=source_run.run_id,
+            symbol=source_run.symbol,
+            question=source_run.question,
+            status="planned",
+            failure_reason=None,
+            planner_steps=[],
+            state_transitions=[],
+        )
+        if self.agent_run_store.record_resume_attempt(source_run.run_id, child_run_id) is None:
+            self.agent_run_store.delete_run(child_run_id)
+            raise ValueError("Run resume limit reached")
+        response = await self._answer_internal(
+            AskRequest(symbol=source_run.symbol, question=source_run.question),
+            run_id=child_run_id,
+            parent_run_id=source_run.run_id,
+            resumed_from_run_id=source_run.run_id,
+            persist_side_effects=True,
+            persist_trace=persist_trace,
+            trace_memory_path=trace_memory_path,
+        )
+        return child_run_id, response
+
+    async def _answer_internal(
+        self,
+        payload: AskRequest,
+        *,
+        run_id: str,
+        parent_run_id: str | None,
+        resumed_from_run_id: str | None,
+        persist_side_effects: bool,
+        persist_trace: bool,
+        trace_memory_path: str | None,
+    ) -> AskResponse:
         state_machine = AgentStateMachine()
         plan: AgentPlan | None = None
         trace_payload: dict = {"run_id": run_id, "mode": "unknown", "intent": "unknown", "plan": [], "expected_tools": []}
@@ -53,6 +105,8 @@ class StockQAService:
             state_machine.transition("planned", "接收请求并生成 planner 输出。")
             self._persist_run_snapshot(
                 run_id=run_id,
+                parent_run_id=parent_run_id,
+                resumed_from_run_id=resumed_from_run_id,
                 payload=payload,
                 status=state_machine.final_state,
                 failure_reason=state_machine.failure_reason,
@@ -62,6 +116,8 @@ class StockQAService:
             plan = self.agent_planner.create_plan(payload)
             self._persist_run_snapshot(
                 run_id=run_id,
+                parent_run_id=parent_run_id,
+                resumed_from_run_id=resumed_from_run_id,
                 payload=payload,
                 status=state_machine.final_state,
                 failure_reason=state_machine.failure_reason,
@@ -71,6 +127,8 @@ class StockQAService:
             state_machine.transition("executing", "进入 executor 执行阶段。")
             self._persist_run_snapshot(
                 run_id=run_id,
+                parent_run_id=parent_run_id,
+                resumed_from_run_id=resumed_from_run_id,
                 payload=payload,
                 status=state_machine.final_state,
                 failure_reason=state_machine.failure_reason,
@@ -99,6 +157,8 @@ class StockQAService:
             state_machine.transition("evaluating", "进入回答质量与推荐质量评估阶段。")
             self._persist_run_snapshot(
                 run_id=run_id,
+                parent_run_id=parent_run_id,
+                resumed_from_run_id=resumed_from_run_id,
                 payload=payload,
                 status=state_machine.final_state,
                 failure_reason=state_machine.failure_reason,
@@ -145,6 +205,8 @@ class StockQAService:
             )
             self._persist_run_snapshot(
                 run_id=run_id,
+                parent_run_id=parent_run_id,
+                resumed_from_run_id=resumed_from_run_id,
                 payload=payload,
                 status=state_machine.final_state,
                 failure_reason=state_machine.failure_reason,
@@ -180,6 +242,8 @@ class StockQAService:
             planner_steps = plan.steps if plan is not None else []
             self._persist_run_snapshot(
                 run_id=run_id,
+                parent_run_id=parent_run_id,
+                resumed_from_run_id=resumed_from_run_id,
                 payload=payload,
                 status=state_machine.final_state,
                 failure_reason=state_machine.failure_reason,
@@ -198,6 +262,8 @@ class StockQAService:
         self,
         *,
         run_id: str,
+        parent_run_id: str | None,
+        resumed_from_run_id: str | None,
         payload: AskRequest,
         status: str,
         failure_reason: str | None,
@@ -207,6 +273,8 @@ class StockQAService:
         try:
             self.agent_run_store.persist_run(
                 run_id=run_id,
+                parent_run_id=parent_run_id,
+                resumed_from_run_id=resumed_from_run_id,
                 symbol=payload.symbol,
                 question=payload.question,
                 status=status,

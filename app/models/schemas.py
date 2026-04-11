@@ -81,12 +81,15 @@ class AgentRunStep(BaseModel):
 
 class AgentRunRecord(BaseModel):
     run_id: str
+    parent_run_id: str | None = None
+    resumed_from_run_id: str | None = None
     symbol: str
     question: str
     status: Literal["planned", "executing", "evaluating", "completed", "failed"]
     created_at: str
     updated_at: str
     failure_reason: str | None = None
+    resume_attempt_count: int = 0
     steps: list[AgentRunStep]
 
 

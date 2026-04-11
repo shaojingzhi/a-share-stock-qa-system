@@ -128,6 +128,18 @@ Started: Thu Apr 09 2026
   - Returning the stored `AgentRunRecord` directly keeps the debug API thin and implementation-oriented.
   - Gotchas encountered
   - Ordered run steps currently rely on append order from planner steps plus state transitions, so future resume/cancel work should preserve that sequence carefully.
+- Useful context
+- The run query API now gives later resume and cancel endpoints a stable way to locate persisted runtime state.
+---
+
+## 2026-04-11 17:46:28 CST - US-027
+- Added a failed-run resume endpoint that reuses the original request payload, creates a linked child run, and bounds each failed run to a single resume attempt.
+- Files changed: `app/models/schemas.py`, `app/services/agent_run_store.py`, `app/services/qa_service.py`, `app/main.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Pre-persisting the child run before execution makes lightweight resume flows much easier to reason about in local durable stores.
+  - Gotchas encountered
+  - Resume-attempt limits need to be enforced against the source run inside the store lock, not just checked in request code.
   - Useful context
-  - The run query API now gives later resume and cancel endpoints a stable way to locate persisted runtime state.
+  - This implementation intentionally prefers a linked child run over mutating the original run so future retry history stays inspectable.
 ---
