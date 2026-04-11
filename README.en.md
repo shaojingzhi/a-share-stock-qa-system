@@ -4,7 +4,7 @@
 
 This project is an A-share stock research QA system prototype. It combines structured stock data, RAG retrieval, and configurable LLM integration to support fundamental and technical analysis Q&A, while also producing stock recommendations, buy/sell hints, and evaluation results.
 
-The current version already includes a first-step agentic workflow: it classifies question intent, builds an internal plan, selects tools, performs one extra retrieval pass when evidence looks insufficient, and writes lightweight execution memory locally.
+The current version already includes a first-step agentic workflow: without a configured LLM it falls back to intent-based planning, tool selection, and one extra retrieval pass; with a tool-capable model configured, it prefers true LLM tool calling and writes lightweight execution memory locally.
 
 ## MVP Features
 
@@ -16,6 +16,7 @@ The current version already includes a first-step agentic workflow: it classifie
 - Basic answer-quality and recommendation-quality evaluation with per-metric explanations
 - Local persistence of each QA result for later recommendation backtesting
 - Intent-aware internal planner, tool selection, and reflection flow
+- True LLM tool calling when a compatible model is configured
 - Local memory persistence for each agent run
 
 ## Quick Start

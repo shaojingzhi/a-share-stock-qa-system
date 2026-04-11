@@ -9,6 +9,7 @@ from app.services.evaluation import EvaluationService
 from app.services.knowledge_base import KnowledgeBaseService
 from app.services.llm_client import LLMClient
 from app.services.recommendation_store import RecommendationStoreService
+from app.services.stock_tools import StockToolExecutor
 
 
 SIGNAL_WEIGHTS = {"positive": 2, "neutral": 0, "negative": -2}
@@ -36,26 +37,55 @@ class StockQAService:
         self.llm_client = LLMClient(settings.llm_api_key, settings.llm_base_url, settings.llm_model)
 
     async def answer(self, payload: AskRequest) -> AskResponse:
-        run = self.agent_runner.run(payload)
-        recommendation = self._build_recommendation(run.snapshot)
-        signals = self._build_signals(run.snapshot, recommendation)
-        answer = await self._build_answer(
-            payload,
-            run.snapshot.company_name,
-            run.fundamental_summary,
-            run.technical_summary,
-            run.evidence,
-            recommendation,
-            signals,
-        )
-        evaluation = self.evaluation_service.score(payload.question, answer, len(run.evidence), recommendation)
+        tool_call_result = await self._run_tool_calling(payload)
+        if tool_call_result is None:
+            run = self.agent_runner.run(payload)
+            snapshot = run.snapshot
+            fundamental_summary = run.fundamental_summary
+            technical_summary = run.technical_summary
+            evidence = run.evidence
+            recommendation = self._build_recommendation(snapshot)
+            signals = self._build_signals(snapshot, recommendation)
+            answer = await self._build_answer(
+                payload,
+                snapshot.company_name,
+                fundamental_summary,
+                technical_summary,
+                evidence,
+                recommendation,
+                signals,
+            )
+            trace_payload = {
+                "mode": "heuristic-agent-runner",
+                "intent": run.intent,
+                "plan": run.plan,
+                "tools": run.tools,
+                "reflection": run.reflection,
+            }
+        else:
+            snapshot = tool_call_result["snapshot"]
+            fundamental_summary = tool_call_result["fundamental_summary"]
+            technical_summary = tool_call_result["technical_summary"]
+            evidence = tool_call_result["evidence"]
+            answer = tool_call_result["answer"]
+            recommendation = self._build_recommendation(snapshot)
+            signals = self._build_signals(snapshot, recommendation)
+            trace_payload = {
+                "mode": "llm-tool-calling",
+                "intent": "model-driven",
+                "plan": ["模型自主决定调用工具", "收集工具结果", "生成最终回答"],
+                "tools": [item["tool"] for item in tool_call_result["trace"]],
+                "reflection": ["模型使用 tool calling 完成分析。"],
+            }
+
+        evaluation = self.evaluation_service.score(payload.question, answer, len(evidence), recommendation)
         response = AskResponse(
             symbol=payload.symbol,
-            company_name=run.snapshot.company_name,
+            company_name=snapshot.company_name,
             answer=answer,
             recommendation=recommendation,
             signals=signals,
-            evidence=run.evidence,
+            evidence=evidence,
             evaluation=evaluation,
         )
         try:
@@ -65,17 +95,55 @@ class StockQAService:
         try:
             self.agent_memory.persist(
                 payload,
-                {
-                    "intent": run.intent,
-                    "plan": run.plan,
-                    "tools": run.tools,
-                    "reflection": run.reflection,
-                },
+                trace_payload,
                 response,
             )
         except OSError:
             pass
         return response
+
+    async def _run_tool_calling(self, payload: AskRequest) -> dict | None:
+        if not self.llm_client.is_configured():
+            return None
+
+        stock_tools = StockToolExecutor(self.data_provider, self.knowledge_base, request_symbol=payload.symbol)
+
+        tool_response = await self.llm_client.complete_with_tools(
+            system_prompt=LLMClient.build_tool_calling_system_prompt(),
+            user_prompt=(
+                f"请分析股票 {payload.symbol}，回答问题：{payload.question}。"
+                "必要时调用工具获取行情、基本面、技术面和证据，再给出最终结构化回答。"
+            ),
+            tools=stock_tools.tool_definitions(),
+            tool_executor=stock_tools.execute,
+        )
+        if tool_response is None or not tool_response.get("content") or not tool_response.get("trace"):
+            return None
+
+        snapshot = stock_tools.get_snapshot_model(payload.symbol)
+        fundamental_summary = stock_tools.get_fundamental_summary_text(payload.symbol)
+        technical_summary = stock_tools.get_technical_summary_text(payload.symbol)
+        evidence = self._resolve_tool_calling_evidence(payload, tool_response["trace"], stock_tools)
+        return {
+            "snapshot": snapshot,
+            "fundamental_summary": fundamental_summary,
+            "technical_summary": technical_summary,
+            "evidence": evidence,
+            "answer": tool_response["content"],
+            "trace": tool_response.get("trace", []),
+        }
+
+    def _resolve_tool_calling_evidence(self, payload: AskRequest, trace: list[dict], stock_tools: StockToolExecutor) -> list:
+        retrieve_calls = [item for item in trace if item.get("tool") == "retrieve_evidence"]
+        if retrieve_calls:
+            latest = retrieve_calls[-1].get("arguments", {})
+            question = str(latest.get("question", payload.question))
+            focus = str(latest.get("focus", ""))
+            cached = stock_tools.get_cached_evidence_items(payload.symbol, question, focus)
+            if cached is not None:
+                return cached
+            return stock_tools.get_evidence_items(payload.symbol, question, focus)
+        return stock_tools.get_evidence_items(payload.symbol, payload.question)
 
     async def _build_answer(
         self,
