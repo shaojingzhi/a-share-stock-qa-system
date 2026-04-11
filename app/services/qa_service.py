@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from app.core.config import Settings
 from app.models.schemas import AskRequest, AskResponse, BuySellSignal, Recommendation
+from app.services.agent_memory import AgentMemoryService
+from app.services.agent_runner import AgentRunner
 from app.services.data_provider import AkshareStockDataProvider
 from app.services.evaluation import EvaluationService
 from app.services.knowledge_base import KnowledgeBaseService
@@ -21,34 +23,56 @@ class StockQAService:
         knowledge_base: KnowledgeBaseService,
         evaluation_service: EvaluationService,
         recommendation_store: RecommendationStoreService,
+        agent_runner: AgentRunner,
+        agent_memory: AgentMemoryService,
     ) -> None:
         self.settings = settings
         self.data_provider = data_provider
         self.knowledge_base = knowledge_base
         self.evaluation_service = evaluation_service
         self.recommendation_store = recommendation_store
+        self.agent_runner = agent_runner
+        self.agent_memory = agent_memory
         self.llm_client = LLMClient(settings.llm_api_key, settings.llm_base_url, settings.llm_model)
 
     async def answer(self, payload: AskRequest) -> AskResponse:
-        snapshot = self.data_provider.get_snapshot(payload.symbol)
-        fundamental_summary = self.data_provider.build_fundamental_summary(snapshot)
-        technical_summary = self.data_provider.build_technical_summary(snapshot)
-        evidence = self.knowledge_base.retrieve(payload.symbol, payload.question, [fundamental_summary, technical_summary], snapshot.timestamp)
-        recommendation = self._build_recommendation(snapshot)
-        signals = self._build_signals(snapshot, recommendation)
-        answer = await self._build_answer(payload, snapshot.company_name, fundamental_summary, technical_summary, evidence, recommendation, signals)
-        evaluation = self.evaluation_service.score(payload.question, answer, len(evidence), recommendation)
+        run = self.agent_runner.run(payload)
+        recommendation = self._build_recommendation(run.snapshot)
+        signals = self._build_signals(run.snapshot, recommendation)
+        answer = await self._build_answer(
+            payload,
+            run.snapshot.company_name,
+            run.fundamental_summary,
+            run.technical_summary,
+            run.evidence,
+            recommendation,
+            signals,
+        )
+        evaluation = self.evaluation_service.score(payload.question, answer, len(run.evidence), recommendation)
         response = AskResponse(
             symbol=payload.symbol,
-            company_name=snapshot.company_name,
+            company_name=run.snapshot.company_name,
             answer=answer,
             recommendation=recommendation,
             signals=signals,
-            evidence=evidence,
+            evidence=run.evidence,
             evaluation=evaluation,
         )
         try:
             self.recommendation_store.persist(payload.question, response)
+        except OSError:
+            pass
+        try:
+            self.agent_memory.persist(
+                payload,
+                {
+                    "intent": run.intent,
+                    "plan": run.plan,
+                    "tools": run.tools,
+                    "reflection": run.reflection,
+                },
+                response,
+            )
         except OSError:
             pass
         return response

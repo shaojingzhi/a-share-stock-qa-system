@@ -4,6 +4,8 @@
 
 This project is an A-share stock research QA system prototype. It combines structured stock data, RAG retrieval, and configurable LLM integration to support fundamental and technical analysis Q&A, while also producing stock recommendations, buy/sell hints, and evaluation results.
 
+The current version already includes a first-step agentic workflow: it classifies question intent, builds an internal plan, selects tools, performs one extra retrieval pass when evidence looks insufficient, and writes lightweight execution memory locally.
+
 ## MVP Features
 
 - Stock code + natural language question input
@@ -13,6 +15,8 @@ This project is an A-share stock research QA system prototype. It combines struc
 - Recommendation direction, trading hints, and risk notes
 - Basic answer-quality and recommendation-quality evaluation with per-metric explanations
 - Local persistence of each QA result for later recommendation backtesting
+- Intent-aware internal planner, tool selection, and reflection flow
+- Local memory persistence for each agent run
 
 ## Quick Start
 
@@ -38,6 +42,7 @@ Open `http://127.0.0.1:8000` in your browser.
 - `STOCK_DATA_PROVIDER`
 - `VECTOR_STORE_PATH`
 - `RECOMMENDATION_STORE_PATH`
+- `AGENT_MEMORY_PATH`
 - `ALLOW_MOCK_DATA`
 
 ## Project Structure
@@ -52,6 +57,7 @@ Open `http://127.0.0.1:8000` in your browser.
 - The default market data provider is `AkShare`
 - Evidence snippets are persisted to the local Chroma directory defined by `VECTOR_STORE_PATH`, then retrieved by stock symbol with source, relevance, and timestamp metadata
 - QA results are appended as JSON Lines to `RECOMMENDATION_STORE_PATH`, recording the stock symbol, recommendation action, confidence, and evaluation metrics for future backtesting
+- Agent traces are appended to `AGENT_MEMORY_PATH`, recording detected intent, internal plan, selected tools, and reflection notes
 - `ALLOW_MOCK_DATA=true` is intended for local development only and falls back to demo data only when `AkShare` is unavailable; it does not hide real market API failures
 - If no real LLM is configured, the system falls back to rule-based analysis for local development
 - The current evaluation module uses MVP-level heuristics and returns metric breakdowns that can be rendered directly in both the API and UI; it can later be extended with `RAGAS` and backtesting frameworks

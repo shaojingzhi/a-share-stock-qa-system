@@ -28,6 +28,7 @@ class Settings:
     stock_data_provider: str = os.getenv("STOCK_DATA_PROVIDER", "akshare")
     vector_store_path: str = os.getenv("VECTOR_STORE_PATH", "./data/chroma")
     recommendation_store_path: str = os.getenv("RECOMMENDATION_STORE_PATH", "./data/recommendations.jsonl")
+    agent_memory_path: str = os.getenv("AGENT_MEMORY_PATH", "./.memory/agent-runs.jsonl")
     allow_mock_data: bool = False
 
 
