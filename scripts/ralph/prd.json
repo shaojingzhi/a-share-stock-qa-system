@@ -78,8 +78,8 @@
         "Typecheck passes"
       ],
       "priority": 28,
-      "passes": false,
-      "notes": "Cancellation is state-level only because execution is still request-scoped."
+      "passes": true,
+      "notes": "Added persisted cancelled run status and POST /api/runs/{run_id}/cancel with clear conflict/no-op behavior for completed and already-cancelled runs. Cancellation remains state-level only, and the run store now preserves cancelled status plus explicit cancellation steps when later snapshots arrive."
     },
     {
       "id": "US-029",

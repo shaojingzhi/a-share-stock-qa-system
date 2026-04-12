@@ -140,6 +140,18 @@ Started: Thu Apr 09 2026
   - Pre-persisting the child run before execution makes lightweight resume flows much easier to reason about in local durable stores.
   - Gotchas encountered
   - Resume-attempt limits need to be enforced against the source run inside the store lock, not just checked in request code.
+- Useful context
+- This implementation intentionally prefers a linked child run over mutating the original run so future retry history stays inspectable.
+---
+
+## 2026-04-12 12:03:05 CST - US-028
+- Added persisted `cancelled` run status support plus `POST /api/runs/{run_id}/cancel`, with conflict behavior for completed runs and an idempotent no-op for already-cancelled runs.
+- Files changed: `app/models/schemas.py`, `app/services/agent_run_store.py`, `app/services/qa_service.py`, `app/main.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - State-level cancellation should be preserved inside the locked persistence path so late snapshots cannot overwrite the durable cancelled state.
+  - Gotchas encountered
+  - A cancelled run can still receive later request-scoped snapshots, so run-step histories need merge semantics rather than replacement semantics.
   - Useful context
-  - This implementation intentionally prefers a linked child run over mutating the original run so future retry history stays inspectable.
+  - The current implementation records cancellation durably but does not interrupt in-flight request execution; worker interruption remains future work.
 ---

@@ -81,6 +81,22 @@ async def resume_run(run_id: str) -> dict:
     }
 
 
+@app.post("/api/runs/{run_id}/cancel")
+async def cancel_run(run_id: str) -> dict:
+    result, record = container.agent_run_store.cancel_run(run_id)
+    if result == "missing" or record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if result == "completed":
+        raise HTTPException(status_code=409, detail="Completed runs cannot be cancelled")
+    if result == "already_cancelled":
+        return {"run_id": run_id, "status": "cancelled", "detail": "Run already cancelled"}
+    return {
+        "run_id": record.run_id,
+        "status": record.status,
+        "detail": "Run marked as cancelled. State-level cancellation does not terminate in-flight execution yet.",
+    }
+
+
 @app.get("/api/backtest/summary")
 async def backtest_summary() -> dict:
     return container.backtest_service.summarize()

@@ -74,7 +74,7 @@ class AgentStateTransition(BaseModel):
 
 class AgentRunStep(BaseModel):
     phase: Literal["planner", "executor", "evaluator", "finalization"]
-    status: Literal["planned", "executing", "evaluating", "completed", "failed"]
+    status: Literal["planned", "executing", "evaluating", "completed", "failed", "cancelled"]
     summary: str
     timestamp: str
 
@@ -85,7 +85,7 @@ class AgentRunRecord(BaseModel):
     resumed_from_run_id: str | None = None
     symbol: str
     question: str
-    status: Literal["planned", "executing", "evaluating", "completed", "failed"]
+    status: Literal["planned", "executing", "evaluating", "completed", "failed", "cancelled"]
     created_at: str
     updated_at: str
     failure_reason: str | None = None
