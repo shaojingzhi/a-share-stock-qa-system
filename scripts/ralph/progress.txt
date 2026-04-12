@@ -152,6 +152,18 @@ Started: Thu Apr 09 2026
   - State-level cancellation should be preserved inside the locked persistence path so late snapshots cannot overwrite the durable cancelled state.
   - Gotchas encountered
   - A cancelled run can still receive later request-scoped snapshots, so run-step histories need merge semantics rather than replacement semantics.
+- Useful context
+- The current implementation records cancellation durably but does not interrupt in-flight request execution; worker interruption remains future work.
+---
+
+## 2026-04-12 12:21:04 CST - US-029
+- Added durable runtime benchmark linkage so benchmark results now expose `run_id` and durable run metadata when the benchmark trace resolves to a persisted run record.
+- Files changed: `app/services/benchmark_service.py`, `app/services/container.py`, `README.md`, `README.en.md`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Benchmark output can reuse trace `run_id` as the stable join key between runtime-observation data and durable run-store data.
+  - Gotchas encountered
+  - Failed benchmark cases need the same runtime metadata backfill path as successful cases or summary counts will under-report durable runtime states.
   - Useful context
-  - The current implementation records cancellation durably but does not interrupt in-flight request execution; worker interruption remains future work.
+  - Keeping durable runtime docs focused on run model, lifecycle, and storage relationships is enough to explain the current implementation without changing `/api/ask`.
 ---

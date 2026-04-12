@@ -93,8 +93,8 @@
         "Typecheck passes"
       ],
       "priority": 29,
-      "passes": false,
-      "notes": "Final story for this durable runtime slice."
+      "passes": true,
+      "notes": "Documented the durable run model, lifecycle, and trace-to-run-store relationship in both READMEs. Benchmark output now includes run_id and durable run metadata such as durable_run_status and durable_run_step_count when the benchmark trace resolves to a persisted run, including failed cases when trace data is available."
     }
   ]
 }

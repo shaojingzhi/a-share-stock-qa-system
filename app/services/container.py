@@ -43,7 +43,12 @@ def build_container() -> AppContainer:
     agent_run_store = AgentRunStore(settings.agent_run_store_path)
     agent_memory = AgentMemoryService(settings.agent_memory_path)
     backtest_service = BacktestService(settings.recommendation_store_path, data_provider)
-    benchmark_service = BenchmarkService(settings.benchmark_fixture_path, settings.benchmark_results_path, settings.benchmark_trace_path)
+    benchmark_service = BenchmarkService(
+        settings.benchmark_fixture_path,
+        settings.benchmark_results_path,
+        settings.benchmark_trace_path,
+        agent_run_store,
+    )
     qa_service = StockQAService(settings, data_provider, knowledge_base, evaluation_service, recommendation_store, agent_executor, agent_run_store, agent_memory, agent_planner)
     return AppContainer(
         settings=settings,

@@ -104,6 +104,7 @@ uvicorn app.main:app --reload
 ## Trace 与架构字段
 
 - `/api/trace/latest` 当前会暴露：
+  - `run_id`
   - `intent`
   - `plan`
   - `expected_tools`
@@ -115,13 +116,25 @@ uvicorn app.main:app --reload
   - `failure_reason`
 - 这些字段用于描述 runtime 过程，不改变现有 `/api/ask` 返回结构
 
+## Durable Runtime
+
+- `/api/ask` 每次执行都会生成一个 request-scoped `run_id`
+- trace 会把 `run_id` 写入 `AGENT_MEMORY_PATH`，用于关联同一次执行的 planner / executor / evaluator 过程
+- run store 会把同一个 `run_id` 的 durable 记录写入 `AGENT_RUN_STORE_PATH`，保存顶层状态、时间戳和分阶段 steps
+- 当前 run lifecycle 以 `planned -> executing -> evaluating -> completed|failed|cancelled` 为主
+- `GET /api/runs/{run_id}` 用于直接读取 durable run record
+- `POST /api/runs/{run_id}/resume` 只允许恢复 `failed` run，并创建带 lineage 的 child run
+- `POST /api/runs/{run_id}/cancel` 只做 state-level cancellation；它会持久化 `cancelled` 状态，但不会中断当前 in-flight request
+- trace 用于运行过程观察，run store 用于请求结束后的 durable inspection；两者通过同一个 `run_id` 关联
+
 ## Benchmark 与回测
 
 - 运行 benchmark：`POST /api/benchmark/run`
 - 查看回测汇总：`GET /api/backtest/summary`
 - benchmark 会读取 `BENCHMARK_FIXTURE_PATH`，并把结果写入 `BENCHMARK_RESULTS_PATH`
 - 当前 benchmark 已把证据覆盖度纳入评估，作为 answer relevance / groundedness 之外的补充维度
-- 当前 benchmark 还会读取架构层 trace 元数据，包括 `trace_mode`、`trace_final_state`、planner / executor / evaluator 计数
+- 当前 benchmark 还会读取架构层 trace 元数据，包括 `run_id`、`trace_mode`、`trace_final_state`、planner / executor / evaluator 计数
+- 如果 benchmark trace 能在 run store 中解析到同一个 `run_id`，结果里还会补充 durable runtime 元数据，如 `durable_run_status` 和 `durable_run_step_count`
 
 ## 说明
 
