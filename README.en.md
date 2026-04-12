@@ -104,6 +104,7 @@ Open `http://127.0.0.1:8000` in your browser.
 ## Trace and Architecture Fields
 
 - `/api/trace/latest` currently exposes:
+  - `run_id`
   - `intent`
   - `plan`
   - `expected_tools`
@@ -115,13 +116,25 @@ Open `http://127.0.0.1:8000` in your browser.
   - `failure_reason`
 - These fields describe runtime behavior and do not change the existing `/api/ask` response contract
 
+## Durable Runtime
+
+- Each `/api/ask` execution generates a request-scoped `run_id`
+- The trace persists that `run_id` to `AGENT_MEMORY_PATH` so planner / executor / evaluator behavior can be correlated for a single execution
+- The run store persists a durable record for the same `run_id` in `AGENT_RUN_STORE_PATH`, including top-level status, timestamps, and phased steps
+- The current run lifecycle is `planned -> executing -> evaluating -> completed|failed|cancelled`
+- `GET /api/runs/{run_id}` reads the durable run record directly
+- `POST /api/runs/{run_id}/resume` resumes only `failed` runs and creates a linked child run with lineage metadata
+- `POST /api/runs/{run_id}/cancel` is state-level only; it persists `cancelled` but does not interrupt the current in-flight request
+- The trace is the runtime-observation layer, while the run store is the post-request durable inspection layer; both are linked by the same `run_id`
+
 ## Benchmark and Backtest
 
 - Run benchmark: `POST /api/benchmark/run`
 - View backtest summary: `GET /api/backtest/summary`
 - The benchmark reads `BENCHMARK_FIXTURE_PATH` and writes results to `BENCHMARK_RESULTS_PATH`
 - The benchmark now includes evidence coverage as an explicit evaluation dimension in addition to answer relevance and groundedness
-- The benchmark also reads architecture-aware trace metadata such as `trace_mode`, `trace_final_state`, and planner/executor/evaluator counts
+- The benchmark also reads architecture-aware trace metadata such as `run_id`, `trace_mode`, `trace_final_state`, and planner/executor/evaluator counts
+- When the benchmark trace can be resolved back to the durable run store by `run_id`, the result also includes durable runtime metadata such as `durable_run_status` and `durable_run_step_count`
 
 ## Notes
 

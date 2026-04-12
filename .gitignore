@@ -6,6 +6,9 @@ __pycache__/
 data/chroma/
 data/chroma-test/
 data/recommendations.jsonl
+data/agent-runs.jsonl
+data/agent-runs.jsonl.lock
+data/agent-runs.jsonl.tmp
 data/benchmarks/latest-results.json
 data/benchmarks/benchmark-trace.jsonl
 .memory/

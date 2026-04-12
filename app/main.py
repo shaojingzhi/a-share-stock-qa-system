@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.models.schemas import AgentTraceRecord, AskRequest, AskResponse
+from app.models.schemas import AgentRunRecord, AgentTraceRecord, AskRequest, AskResponse
 from app.services.container import build_container
 from app.services.stock_tools import StockToolExecutor
 
@@ -50,6 +50,51 @@ async def latest_trace(symbol: str = Query(...), question: str | None = Query(de
     if record is None:
         raise HTTPException(status_code=404, detail="Trace not found")
     return record
+
+
+@app.get("/api/runs/{run_id}", response_model=AgentRunRecord)
+async def get_run(run_id: str) -> AgentRunRecord:
+    record = container.agent_run_store.get_run(run_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return record
+
+
+@app.post("/api/runs/{run_id}/resume")
+async def resume_run(run_id: str) -> dict:
+    try:
+        resumed_run_id, response = await container.qa_service.resume_failed_run(run_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    resumed_record = container.agent_run_store.get_run(resumed_run_id)
+    if resumed_record is None:
+        raise HTTPException(status_code=500, detail="Resumed run was not persisted")
+    return {
+        "source_run_id": run_id,
+        "resumed_run_id": resumed_run_id,
+        "status": resumed_record.status,
+        "symbol": response.symbol,
+        "question": resumed_record.question,
+    }
+
+
+@app.post("/api/runs/{run_id}/cancel")
+async def cancel_run(run_id: str) -> dict:
+    result, record = container.agent_run_store.cancel_run(run_id)
+    if result == "missing" or record is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if result == "completed":
+        raise HTTPException(status_code=409, detail="Completed runs cannot be cancelled")
+    if result == "already_cancelled":
+        return {"run_id": run_id, "status": "cancelled", "detail": "Run already cancelled"}
+    return {
+        "run_id": record.run_id,
+        "status": record.status,
+        "detail": "Run marked as cancelled. State-level cancellation does not terminate in-flight execution yet.",
+    }
 
 
 @app.get("/api/backtest/summary")

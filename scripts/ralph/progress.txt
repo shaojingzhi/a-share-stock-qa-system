@@ -79,6 +79,91 @@ Started: Thu Apr 09 2026
   - JSON Lines is enough for the current single-writer workflow and keeps historical recommendation records easy to extend with realized-return labels later.
   - Gotchas encountered
   - Broader container smoke checks still depend on `chromadb` being installed locally, so focused validation should exercise the new persistence path directly.
+- Useful context
+- Keep the storage path configurable so local experiments can isolate recommendation histories without moving the vector store.
+---
+
+## 2026-04-11 17:46:28 CST - Historical alignment for US-017 to US-023
+- These stories were completed manually before the durable-runtime Ralph PRD was created, but they are part of the same evolving agent architecture history.
+- Stories covered: `US-017` planner layer, `US-018` executor layer, `US-019` evaluator layer, `US-020` task state machine, `US-021` architecture-aware trace UI, `US-022` architecture-aware benchmark hooks, `US-023` architecture documentation.
+- Files changed across this manually completed slice included: `app/services/agent_planner.py`, `app/services/agent_executor.py`, `app/services/agent_evaluator.py`, `app/services/agent_state.py`, `app/services/agent_memory.py`, `app/services/agent_runner.py`, `app/services/qa_service.py`, `app/services/benchmark_service.py`, `app/services/container.py`, `app/models/schemas.py`, `app/main.py`, `app/static/app.js`, `app/static/style.css`, `app/templates/index.html`, `README.md`, `README.en.md`.
+- Learnings for future iterations:
+  - Patterns discovered
+  - Keep planner, executor, evaluator, trace, and task state as separate layers so durable runtime work can attach cleanly.
+  - Gotchas encountered
+  - Benchmark runs need isolated trace storage or they will pollute normal runtime history.
+- Useful context
+- The current codebase already supports architecture-aware trace sections, evaluator decisions, and task states, so durable runtime can build on those rather than reintroducing them.
+---
+
+## 2026-04-11 17:46:28 CST - US-024
+- Added a request-scoped `run_id` generated at the start of each `/api/ask` execution and persisted it into both success and failure trace records.
+- Files changed: `app/models/schemas.py`, `app/services/agent_memory.py`, `app/services/qa_service.py`, `app/services/benchmark_service.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Adding run-scoped identifiers to trace first keeps `/api/ask` backward compatible while durable runtime storage is still being introduced.
+  - Gotchas encountered
+  - Any reader of historical trace files must backfill newly required fields like `run_id` or old records become unreadable.
+- Useful context
+- This `run_id` is currently trace-first metadata and can be reused directly by the upcoming durable run store stories.
+---
+
+## 2026-04-11 17:46:28 CST - US-025
+- Added a JSONL-backed `AgentRunStore` that persists durable run metadata and ordered run steps for planner, executor, evaluator, and finalization phases.
+- Files changed: `app/models/schemas.py`, `app/services/agent_run_store.py`, `app/services/container.py`, `app/services/qa_service.py`, `app/core/config.py`, `.env.example`, `.gitignore`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Persist an initial planned run before planner execution starts so early failures still produce a durable record.
+  - Gotchas encountered
+  - JSONL run stores should use a lock file and atomic replace writes to avoid concurrency loss or file truncation on crash.
+- Useful context
+- This store is intentionally local and lightweight, but the `AgentRunStore` abstraction should make a later SQLite/Postgres migration straightforward.
+---
+
+## 2026-04-11 17:46:28 CST - US-026
+- Added a run query API so a persisted durable run can be inspected by `run_id` without reading raw JSONL files.
+- Files changed: `app/main.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Returning the stored `AgentRunRecord` directly keeps the debug API thin and implementation-oriented.
+  - Gotchas encountered
+  - Ordered run steps currently rely on append order from planner steps plus state transitions, so future resume/cancel work should preserve that sequence carefully.
+- Useful context
+- The run query API now gives later resume and cancel endpoints a stable way to locate persisted runtime state.
+---
+
+## 2026-04-11 17:46:28 CST - US-027
+- Added a failed-run resume endpoint that reuses the original request payload, creates a linked child run, and bounds each failed run to a single resume attempt.
+- Files changed: `app/models/schemas.py`, `app/services/agent_run_store.py`, `app/services/qa_service.py`, `app/main.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Pre-persisting the child run before execution makes lightweight resume flows much easier to reason about in local durable stores.
+  - Gotchas encountered
+  - Resume-attempt limits need to be enforced against the source run inside the store lock, not just checked in request code.
+- Useful context
+- This implementation intentionally prefers a linked child run over mutating the original run so future retry history stays inspectable.
+---
+
+## 2026-04-12 12:03:05 CST - US-028
+- Added persisted `cancelled` run status support plus `POST /api/runs/{run_id}/cancel`, with conflict behavior for completed runs and an idempotent no-op for already-cancelled runs.
+- Files changed: `app/models/schemas.py`, `app/services/agent_run_store.py`, `app/services/qa_service.py`, `app/main.py`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - State-level cancellation should be preserved inside the locked persistence path so late snapshots cannot overwrite the durable cancelled state.
+  - Gotchas encountered
+  - A cancelled run can still receive later request-scoped snapshots, so run-step histories need merge semantics rather than replacement semantics.
+- Useful context
+- The current implementation records cancellation durably but does not interrupt in-flight request execution; worker interruption remains future work.
+---
+
+## 2026-04-12 12:21:04 CST - US-029
+- Added durable runtime benchmark linkage so benchmark results now expose `run_id` and durable run metadata when the benchmark trace resolves to a persisted run record.
+- Files changed: `app/services/benchmark_service.py`, `app/services/container.py`, `README.md`, `README.en.md`, `scripts/ralph/prd.json`, `scripts/ralph/progress.txt`
+- Learnings for future iterations:
+  - Patterns discovered
+  - Benchmark output can reuse trace `run_id` as the stable join key between runtime-observation data and durable run-store data.
+  - Gotchas encountered
+  - Failed benchmark cases need the same runtime metadata backfill path as successful cases or summary counts will under-report durable runtime states.
   - Useful context
-  - Keep the storage path configurable so local experiments can isolate recommendation histories without moving the vector store.
+  - Keeping durable runtime docs focused on run model, lifecycle, and storage relationships is enough to explain the current implementation without changing `/api/ask`.
 ---
